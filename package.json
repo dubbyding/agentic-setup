@@ -1,0 +1,29 @@
+{
+  "name": "agentic-setup",
+  "version": "1.0.0",
+  "description": "Cross-agent coding, setup, and PR-gated learning loop toolkit for Antigravity, Claude Code, Codex, OpenClaw, and Hermes.",
+  "type": "module",
+  "bin": {
+    "agentic": "./bin/agentic.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "doctor": "node ./bin/agentic.mjs doctor",
+    "sync": "node ./bin/agentic.mjs sync"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "agentic",
+    "ai-agents",
+    "claude-code",
+    "antigravity",
+    "codex",
+    "openclaw",
+    "hermes",
+    "learning-loop",
+    "skills",
+    "mcp"
+  ]
+}

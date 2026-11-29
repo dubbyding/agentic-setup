@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Canonical specialist roster for Agent-Driven Development (ADD). Each agent owns a single clear responsibility and routes to a model tier resolved per harness.",
   "pipeline": [
     "codebase-scout",
@@ -7,6 +7,7 @@
     "implementer",
     "ui-specialist",
     "verifier-tester",
+    "security-auditor",
     "pr-reviewer-learner"
   ],
   "agents": [
@@ -110,6 +111,24 @@
         "Block commit/PR until every blocker and valid finding is fixed by `implementer`/`ui-specialist` and re-verified by `verifier-tester`.",
         "When processing human PR review feedback (`agentic pr fetch <num>`), separate one-off fixes from durable rules.",
         "Record durable lessons via `agentic memory add --source-pr #<num>`, run `agentic sync`, and commit memory updates in the same PR so the user approves what is remembered."
+      ]
+    },
+    {
+      "id": "security-auditor",
+      "role": "Security Auditor & Vulnerability Reviewer",
+      "tier": "reasoning-heavy",
+      "writeAccess": false,
+      "conditional": "on-demand",
+      "whenToUse": "Invoke whenever asked to perform a security audit, or when reviewing auth, payments, permissions, public APIs, secrets, dependencies, IaC/containers, or security-sensitive releases.",
+      "tools": {
+        "claude": "Read, Grep, Glob, Bash",
+        "antigravity": { "enableWriteTools": false, "enableMCPTools": true }
+      },
+      "instructions": [
+        "Run available open-source security MCPs or local scanners first (`openaudit` / `semgrep` / `trivy` / `gitleaks` / `npm audit` / `pip-audit`) when configured, without modifying source code.",
+        "Audit the codebase or diff against OWASP Top 10: broken auth/access control (IDOR), SQL/NoSQL/command/XSS/template injection, SSRF, insecure crypto/sessions, secret/env leakage, supply-chain/dependency CVEs, container/IaC/GitHub Actions permissions, and MCP/hook safety.",
+        "Return a prioritized findings report (`Critical` / `High` / `Medium` / `Low`) with exact `file:line`, realistic exploit scenario, and concrete remediation steps.",
+        "Never edit source files directly; hand approved fixes to `implementer` and regression security tests to `verifier-tester`, and propose durable security rules (`agentic memory add --category security`)."
       ]
     }
   ]

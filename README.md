@@ -9,15 +9,16 @@ Every task ships through a **GitHub Pull Request** after passing an enforced **P
 ## Table of Contents
 
 1. [How the Full System Works](#how-the-full-system-works)
-2. [Prerequisites & Quick Start](#prerequisites--quick-start)
-3. [How Project Setup Works (Single-Folder & Multi-Repo)](#how-project-setup-works-single-folder--multi-repo)
-4. [How the PR-Gated Learning Loop & 3-Tier Memory Work](#how-the-pr-gated-learning-loop--3-tier-memory-work)
-5. [How Agent-Driven Development (ADD) & Harness Model Routing Work](#how-agent-driven-development-add--harness-model-routing-work)
-6. [How the Mandatory Pre-Commit Code Review Gate Works](#how-the-mandatory-pre-commit-code-review-gate-works)
-7. [Conditional Plugins, External Skills & Code-Graph MCPs](#conditional-plugins-external-skills--code-graph-mcps)
-8. [How Each Harness Connects (Antigravity, Claude, Codex, OpenClaw, Hermes)](#how-each-harness-connects-antigravity-claude-codex-openclaw-hermes)
-9. [Complete CLI Reference](#complete-cli-reference)
-10. [Repository Layout](#repository-layout)
+2. [How to Run It — Day-1 to Day-N Playbook](./docs/HOW_TO_RUN.md)
+3. [Prerequisites & Quick Start](#prerequisites--quick-start)
+4. [How Project Setup Works (Single-Folder & Multi-Repo)](#how-project-setup-works-single-folder--multi-repo)
+5. [How the PR-Gated Learning Loop & 3-Tier Memory Work](#how-the-pr-gated-learning-loop--3-tier-memory-work)
+6. [How Agent-Driven Development (ADD) & Harness Model Routing Work](#how-agent-driven-development-add--harness-model-routing-work)
+7. [How the Mandatory Pre-Commit Code Review Gate Works](#how-the-mandatory-pre-commit-code-review-gate-works)
+8. [Conditional Plugins, External Skills & Code-Graph MCPs](#conditional-plugins-external-skills--code-graph-mcps)
+9. [How Each Harness Connects (Antigravity, Claude, Codex, OpenClaw, Hermes)](#how-each-harness-connects-antigravity-claude-codex-openclaw-hermes)
+10. [Complete CLI Reference](#complete-cli-reference)
+11. [Repository Layout](#repository-layout)
 
 ---
 
@@ -128,10 +129,21 @@ You can also target specific harnesses:
 agentic install-global --targets antigravity,claude,codex,openclaw,hermes
 ```
 
-### Step 4: Bootstrap Any Single Repo or Multi-Repo Workspace
-```bash
-agentic init /path/to/your-project-or-workspace
-```
+### Step 4: Bootstrap & Run Through Your AI Harness
+
+> **Full Step-by-Step Prompts & Playbook:** See **[docs/HOW_TO_RUN.md](./docs/HOW_TO_RUN.md)** for exact copy-paste prompts across Antigravity, Claude Code, Codex, OpenClaw, and Hermes (interactive, headless CLI, and autonomous webhook/cron modes).
+
+Quick cheat sheet once installed:
+1. **Onboard a single repo or multi-repo workspace** (open the folder in Antigravity, Claude Code, Codex, OpenClaw, or Hermes):
+   > `Use the setup-project skill to onboard this project, learn from past PRs, discover ideal plugins, and open the initial setup PR.`
+2. **Implement a task with specialist agents + pre-commit review + PR**:
+   > `Use agent-driven-dev and task-to-pr to build <feature/fix>. Pass pre-commit-review before committing and opening the PR.`
+3. **Fix your GitHub PR review comments & learn from them**:
+   > `Use pr-review-learn to fix PR #12 and propose learned rules from my review comments.`
+4. **Or run the mechanical CLI setup step manually first**:
+   ```bash
+   agentic init /path/to/your-project-or-workspace
+   ```
 
 ---
 
@@ -376,6 +388,7 @@ Agentic Setup/
 │   ├── skills/                       # 6 universal agentskills.io SKILL.md workflows
 │   └── templates/                    # GitHub PR template & authorized PR-loop GitHub Actions workflow
 ├── adapters/                         # Runtime configs & autonomous runner setups (OpenClaw, Hermes, etc.)
+├── docs/HOW_TO_RUN.md                # Day-1 to Day-N prompts & walkthrough for all 5 harnesses
 ├── memory/                           # Global personal learned rules (`GR-001`..`GR-004` + promoted rules)
 └── test/agentic.test.mjs             # Automated Node test suite (`node --test test/agentic.test.mjs`)
 ```

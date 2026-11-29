@@ -71,6 +71,36 @@ Every task ships through a **GitHub Pull Request** after passing an enforced **P
 - **Git** (`git`).
 - **GitHub CLI (`gh`)** installed from https://cli.github.com/ and authenticated via `gh auth login` (required for `gh pr create`, `agentic pr fetch`, and `agentic pr harvest`).
 
+### One-Line Install (`curl`)
+
+#### macOS / Linux / WSL / Git Bash
+```bash
+curl -fsSL https://raw.githubusercontent.com/dubbyding/agentic-setup/main/install.sh | bash
+```
+
+#### Windows (PowerShell / `curl.exe`)
+```powershell
+irm https://raw.githubusercontent.com/dubbyding/agentic-setup/main/install.ps1 | iex
+```
+Or using `curl.exe`:
+```powershell
+curl.exe -fsSL https://raw.githubusercontent.com/dubbyding/agentic-setup/main/install.ps1 | powershell -NoProfile -Command -
+```
+
+What the one-line installer does automatically:
+1. Verifies `git` and `node >= 20`.
+2. Clones (or updates via `git pull --ff-only`) this repository into `~/.agentic-setup`.
+3. Installs an `agentic` CLI shim into `~/.local/bin` (and adds it to your User `PATH` on Windows).
+4. Runs `agentic install-global` to wire global skills, specialist agents, hooks, and rules for **Antigravity**, **Claude Code**, **Codex CLI**, **OpenClaw**, and **Hermes**.
+5. Runs `agentic doctor` to report environment health.
+
+Optional installer environment variables:
+- `AGENTIC_TARGETS="antigravity,claude,codex"` — install only selected harnesses.
+- `AGENTIC_HOME=/custom/path` — custom install location (default `~/.agentic-setup`).
+- `AGENTIC_SKIP_GLOBAL=1` — install the `agentic` CLI without touching global `~/.claude` / `~/.gemini` / `~/.codex` / `~/.hermes` configs.
+
+### Manual / Local Clone Setup
+
 ### Step 1: Link the CLI (Optional)
 Run from the `Agentic Setup` directory:
 ```bash
@@ -319,6 +349,8 @@ Small repos (`< 50` files) rely on `CODEBASE_SUMMARY.md` with zero MCP schema ov
 
 ```text
 Agentic Setup/
+├── install.sh                        # One-line curl installer (macOS / Linux / WSL / Git Bash)
+├── install.ps1                       # One-line curl / irm installer (Windows PowerShell)
 ├── bin/agentic.mjs                   # Zero-dependency Node ESM CLI entrypoint
 ├── src/
 │   ├── cli.mjs                       # Command router & flag parser

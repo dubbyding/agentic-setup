@@ -1,19 +1,19 @@
 # Codebase Summary — Agentic Setup
 
-_Generated automatically on 2026-11-29T12:46:19.895Z by inspecting every source file in the repository._
+_Generated automatically on 2026-11-29T13:22:55.413Z by inspecting every source file in the repository._
 
 ## Overview
-- **Total Code & Config Files Inspected**: 34
-- **Total Lines of Code**: 6,169
+- **Total Code & Config Files Inspected**: 36
+- **Total Lines of Code**: 6,356
 - **Test Files**: 1
-- **Languages**: javascript (20), json (9), yaml (4), toml (1)
+- **Languages**: javascript (20), json (9), yaml (4), toml (1), powershell (1), shell (1)
 
 ## Detected Conventions & Tooling
 - Module style: ES Modules (`import`/`export`)
 - Test layout: *.test.* (1 test file(s))
 
 ## Directory Architecture
-- `/` — 1 file(s), 30 lines (json)
+- `/` — 3 file(s), 198 lines (json, powershell, shell)
 - `.github/workflows/` — 1 file(s), 77 lines (yaml)
 - `adapters/antigravity/` — 1 file(s), 5 lines (json)
 - `adapters/claude/` — 2 file(s), 35 lines (json)
@@ -28,10 +28,12 @@ _Generated automatically on 2026-11-29T12:46:19.895Z by inspecting every source 
 - `memory/` — 1 file(s), 76 lines (json)
 - `src/` — 1 file(s), 806 lines (javascript)
 - `src/lib/` — 13 file(s), 3611 lines (javascript)
-- `test/` — 1 file(s), 604 lines (javascript)
+- `test/` — 1 file(s), 623 lines (javascript)
 
 ## File-by-File Inventory
 ### `/`
+- **`install.ps1`** _(powershell, 92L)_ — Agentic Setup one-line installer for Windows PowerShell Usage:
+- **`install.sh`** _(shell, 76L)_
 - **`package.json`** _(json, 30L)_
 
 ### `.github/workflows/`
@@ -95,4 +97,4 @@ _Generated automatically on 2026-11-29T12:46:19.895Z by inspecting every source 
 - **`src/lib/workspace.mjs`** _(javascript, 212L)_ — exports/symbols: `getWorkspaceManifestPath`, `detectWorkspaceTopology`, `findParentWorkspaceRoot`, `buildMultiRepoSummaryMarkdown`, `buildCompactWorkspaceMap`, `saveWorkspaceManifest`, `writeMultiRepoSummary`
 
 ### `test/`
-- **`test/agentic.test.mjs`** _(javascript, 604L, test)_ — exports/symbols: `ok`, `App`, `fetchUser`
+- **`test/agentic.test.mjs`** _(javascript, 623L, test)_ — exports/symbols: `ok`, `App`, `fetchUser`

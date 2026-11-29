@@ -85,12 +85,13 @@ _Each role owns a dedicated phase and routes to the model tier connected in your
 
 ## Codebase Map & Summary
 
-_Full file-by-file inventory: `.agentic/context/CODEBASE_SUMMARY.md` (34 files, 6169 lines, 1 test files)._
-- **Languages**: javascript (20), json (9), yaml (4), toml (1)
+_Full file-by-file inventory: `.agentic/context/CODEBASE_SUMMARY.md` (36 files, 6356 lines, 1 test files)._
+- **Languages**: javascript (20), json (9), yaml (4), toml (1), powershell (1), shell (1)
 - **Conventions**: Module style: ES Modules (`import`/`export`); Test layout: *.test.* (1 test file(s))
 - **Key Directories**:
   - `src/lib/`: 13 files (javascript)
   - `core/hooks/`: 4 files (javascript)
+  - `/`: 3 files (json, powershell, shell)
   - `adapters/claude/`: 2 files (json)
   - `adapters/hermes/`: 2 files (yaml)
   - `core/agents/`: 2 files (json)
@@ -98,7 +99,6 @@ _Full file-by-file inventory: `.agentic/context/CODEBASE_SUMMARY.md` (34 files, 
   - `adapters/antigravity/`: 1 files (json)
   - `adapters/codex/`: 1 files (toml)
   - `adapters/openclaw/`: 1 files (json)
-  - `bin/`: 1 files (javascript)
 
 ## Learned Rules (From Past PR Reviews)
 

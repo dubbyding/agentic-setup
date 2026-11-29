@@ -2,17 +2,19 @@
   "version": "1.0.0",
   "projectName": "Agentic Setup",
   "root": "D:\\personal-projects\\Agentic Setup",
-  "generatedAt": "2026-11-29T12:46:19.895Z",
+  "generatedAt": "2026-11-29T13:22:55.413Z",
   "totals": {
-    "fileCount": 34,
-    "totalLines": 6169,
+    "fileCount": 36,
+    "totalLines": 6356,
     "testFileCount": 1
   },
   "byLanguage": {
     "yaml": 4,
     "json": 9,
     "toml": 1,
-    "javascript": 20
+    "javascript": 20,
+    "powershell": 1,
+    "shell": 1
   },
   "byDirectory": {
     ".github/workflows": {
@@ -92,16 +94,18 @@
         "yaml"
       ]
     },
+    ".": {
+      "fileCount": 3,
+      "lines": 198,
+      "languages": [
+        "json",
+        "powershell",
+        "shell"
+      ]
+    },
     "memory": {
       "fileCount": 1,
       "lines": 76,
-      "languages": [
-        "json"
-      ]
-    },
-    ".": {
-      "fileCount": 1,
-      "lines": 30,
       "languages": [
         "json"
       ]
@@ -122,7 +126,7 @@
     },
     "test": {
       "fileCount": 1,
-      "lines": 604,
+      "lines": 623,
       "languages": [
         "javascript"
       ]
@@ -361,6 +365,32 @@
       "language": "yaml",
       "bytes": 2945,
       "lines": 77,
+      "isTest": false,
+      "doc": "",
+      "symbols": [],
+      "imports": [],
+      "usesEsm": false,
+      "usesCjs": false
+    },
+    {
+      "path": "install.ps1",
+      "directory": ".",
+      "language": "powershell",
+      "bytes": 3762,
+      "lines": 92,
+      "isTest": false,
+      "doc": "Agentic Setup one-line installer for Windows PowerShell Usage:",
+      "symbols": [],
+      "imports": [],
+      "usesEsm": false,
+      "usesCjs": false
+    },
+    {
+      "path": "install.sh",
+      "directory": ".",
+      "language": "shell",
+      "bytes": 2817,
+      "lines": 76,
       "isTest": false,
       "doc": "",
       "symbols": [],
@@ -744,8 +774,8 @@
       "path": "test/agentic.test.mjs",
       "directory": "test",
       "language": "javascript",
-      "bytes": 26988,
-      "lines": 604,
+      "bytes": 27769,
+      "lines": 623,
       "isTest": true,
       "doc": "",
       "symbols": [

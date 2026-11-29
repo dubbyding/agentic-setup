@@ -601,3 +601,22 @@ test("PreToolUse hooks block git commit & gh pr create until agentic review pass
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("one-line curl installers exist, target the GitHub repo, and include global install flow", () => {
+  const shPath = path.join(TOOLKIT_ROOT, "install.sh");
+  const ps1Path = path.join(TOOLKIT_ROOT, "install.ps1");
+
+  assert.ok(fs.existsSync(shPath));
+  assert.ok(fs.existsSync(ps1Path));
+
+  const shContent = fs.readFileSync(shPath, "utf8");
+  const ps1Content = fs.readFileSync(ps1Path, "utf8");
+
+  assert.ok(shContent.includes("https://github.com/dubbyding/agentic-setup.git"));
+  assert.ok(shContent.includes("install-global"));
+  assert.ok(shContent.includes("set -euo pipefail"));
+
+  assert.ok(ps1Content.includes("https://github.com/dubbyding/agentic-setup.git"));
+  assert.ok(ps1Content.includes("install-global"));
+  assert.ok(ps1Content.includes("agentic.cmd"));
+});

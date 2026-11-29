@@ -1,0 +1,21 @@
+# Example Hermes Agent cron definitions for autonomous PR fixing & weekly memory curation
+jobs:
+  - name: agentic-pr-review-watcher
+    schedule: "*/15 * * * *"
+    description: Check configured repositories for PRs with CHANGES_REQUESTED or `/agent fix` comments and execute `pr-review-learn`.
+    prompt: |
+      Inspect open PRs in the configured repository using `gh pr list --state open --json number,title,reviewDecision,headRefName`.
+      For any PR with `reviewDecision == "CHANGES_REQUESTED"` or an unanswered `/agent fix` comment:
+      1. Load the `pr-review-learn` skill via `skill_view("pr-review-learn")`.
+      2. Checkout the PR branch, run `agentic pr fetch <PR_NUMBER>`, apply all fixes, and verify tests/lint.
+      3. Record durable review feedback using `agentic memory add` and run `agentic sync`.
+      4. Push commits to the PR branch and comment a concise summary listing proposed learned rules.
+      Never auto-merge; wait for human review of both code and memory changes.
+
+  - name: agentic-weekly-memory-curator
+    schedule: "0 9 * * 1"
+    description: Weekly check for duplicate/bloated rules and global promotion candidates.
+    prompt: |
+      Load the `memory-curator` skill via `skill_view("memory-curator")`.
+      Run `agentic memory stats` and `agentic doctor`.
+      If rules exceed 12 KB or contain duplicates, open a housekeeping PR (`agent/curate-memory`) proposing clean consolidations.

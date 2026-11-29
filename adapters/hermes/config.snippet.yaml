@@ -1,0 +1,17 @@
+# Merge this snippet into ~/.hermes/config.yaml
+skills:
+  # Installed automatically by `agentic install-global` into ~/.hermes/skills/
+  enabled:
+    - task-to-pr
+    - pr-review-learn
+    - setup-project
+    - memory-curator
+  config:
+    task-to-pr:
+      pr_mode: github-gh-cli
+      branch_prefix: "agent/"
+    pr-review-learn:
+      memory_mode: pr-gated
+      auto_sync: true
+    memory-curator:
+      max_rules_bytes: 14000

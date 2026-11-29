@@ -1,0 +1,24 @@
+{
+  "skills": {
+    "load": {
+      "extraDirs": [
+        "~/.agents/skills"
+      ]
+    }
+  },
+  "agenticLoop": {
+    "mode": "pr-gated",
+    "triggerCommentPrefix": "/agent fix",
+    "defaultSkills": [
+      "task-to-pr",
+      "pr-review-learn",
+      "setup-project",
+      "memory-curator"
+    ],
+    "heartbeat": {
+      "enabled": true,
+      "intervalMinutes": 15,
+      "promptFile": "./pr-watcher.prompt.md"
+    }
+  }
+}

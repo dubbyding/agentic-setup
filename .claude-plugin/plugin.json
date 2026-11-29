@@ -1,0 +1,5 @@
+{
+  "name": "agentic-loop",
+  "version": "1.0.0",
+  "description": "Cross-agent PR-first coding and PR-gated learning loop plugin for Claude Code."
+}

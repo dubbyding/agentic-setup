@@ -1,0 +1,278 @@
+{
+  "version": "1.1.0",
+  "plugins": [
+    {
+      "id": "core-github-loop",
+      "name": "GitHub PR & Learning Loop",
+      "description": "Core GitHub PR creation, review comment ingestion, and PR-gated memory updates.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": true,
+      "matchStacks": [],
+      "matchTools": ["github"],
+      "skills": ["task-to-pr", "pr-review-learn", "pre-commit-review", "setup-project", "memory-curator", "agent-driven-dev"],
+      "mcpServers": {
+        "github": {
+          "command": "npx",
+          "args": ["-y", "@modelcontextprotocol/server-github"],
+          "env": {
+            "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+          },
+          "optional": true,
+          "note": "Optional when gh CLI is installed and authenticated."
+        }
+      },
+      "recommendedPackages": {
+        "antigravity": [],
+        "claude": [],
+        "cli": ["gh"]
+      }
+    },
+    {
+      "id": "superpowers",
+      "name": "Superpowers Engineering Workflow (obra/superpowers)",
+      "description": "Structured brainstorming, implementation planning, strict TDD, systematic debugging, and subagent code review skills.",
+      "kind": "external-skill-pack",
+      "alwaysRecommend": true,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": [],
+      "repository": "https://github.com/obra/superpowers.git",
+      "install": {
+        "strategy": "git-skill-sync",
+        "repoUrl": "https://github.com/obra/superpowers.git",
+        "skillFolderName": "superpowers",
+        "claudeMarketplace": [
+          "claude plugin marketplace add obra/superpowers-marketplace",
+          "claude plugin install superpowers@superpowers-marketplace"
+        ]
+      },
+      "mcpServers": {},
+      "rules": [
+        "For non-trivial tasks, plan before editing, prefer TDD (write failing test first), and systematically verify root causes when debugging."
+      ]
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "name": "UI/UX Pro Max Design Intelligence (nextlevelbuilder/ui-ux-pro-max-skill)",
+      "description": "Design systems, color palettes, typography, layout intelligence, and accessibility guidance — auto-enabled only for frontend/UI projects.",
+      "kind": "external-skill-pack",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": ["frontend-ui", "react", "nextjs", "vue", "svelte"],
+      "matchTools": ["tailwind", "browser-e2e"],
+      "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "install": {
+        "strategy": "cli-or-git",
+        "cliCommand": "npx",
+        "cliArgs": ["-y", "ui-ux-pro-max-cli", "init", "--ai", "all"],
+        "repoUrl": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+        "skillFolderName": "ui-ux-pro-max",
+        "claudeMarketplace": [
+          "claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill",
+          "claude plugin install ui-ux-pro-max@ui-ux-pro-max-skill"
+        ]
+      },
+      "mcpServers": {},
+      "rules": [
+        "Use cohesive design tokens, accessible contrast, and responsive layouts when building or modifying UI components."
+      ]
+    },
+    {
+      "id": "caveman",
+      "name": "Caveman Token-Saver Mode (JuliusBrussee/caveman)",
+      "description": "Ultra-terse agent communication & compressed memory files (~65% output token savings) — enabled on demand or for large/multi-repo workspaces.",
+      "kind": "external-skill-pack",
+      "alwaysRecommend": false,
+      "recommendOnMultiRepo": true,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": [],
+      "repository": "https://github.com/JuliusBrussee/caveman.git",
+      "install": {
+        "strategy": "git-skill-sync",
+        "repoUrl": "https://github.com/JuliusBrussee/caveman.git",
+        "skillFolderName": "caveman",
+        "npmPackage": "@juliusbrussee/caveman-code",
+        "claudeMarketplace": [
+          "claude plugin marketplace add JuliusBrussee/caveman",
+          "claude plugin install caveman@caveman"
+        ]
+      },
+      "mcpServers": {},
+      "rules": [
+        "Keep progress updates, commit messages, and PR review notes concise and high-signal without sacrificing exact code, commands, or error details."
+      ]
+    },
+    {
+      "id": "codebase-memory-graph",
+      "name": "Codebase Memory Graph MCP (codebase-memory-mcp — Recommended Open-Source)",
+      "description": "Zero-dependency local Tree-sitter + Cypher code knowledge graph (158+ languages) that cuts exploration tool calls & tokens on medium/large or multi-repo codebases (safe for commercial & personal repos).",
+      "kind": "code-intelligence-mcp",
+      "alwaysRecommend": false,
+      "recommendOnMultiRepo": true,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": [],
+      "mcpServers": {
+        "codebase-memory-mcp": {
+          "command": "codebase-memory-mcp",
+          "args": [],
+          "optional": true,
+          "note": "Install the single static binary for your OS and enable optional MCPs to query callers/callees/architecture in 1 tool call."
+        }
+      },
+      "rules": [
+        "When a code-graph MCP (`codebase-memory-mcp`, `gitnexus`, or `serena`) is active, query symbol context/callers/impact via the graph first instead of running repetitive grep/file-read loops."
+      ]
+    },
+    {
+      "id": "gitnexus-graph",
+      "name": "GitNexus Knowledge Graph MCP (Personal / Non-Commercial)",
+      "description": "Tree-sitter + local graph DB exposing query, context, impact, trace, and detect_changes MCP tools (`npx gitnexus analyze && npx gitnexus setup`). Note: PolyForm Noncommercial license — use codebase-memory-mcp or Serena for commercial repos.",
+      "kind": "code-intelligence-mcp",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": [],
+      "install": {
+        "strategy": "cli-only",
+        "cliCommand": "npx",
+        "cliArgs": ["-y", "gitnexus", "analyze"]
+      },
+      "mcpServers": {
+        "gitnexus": {
+          "command": "npx",
+          "args": ["-y", "gitnexus", "mcp"],
+          "optional": true,
+          "note": "Run `npx gitnexus analyze` first to build the local graph index. PolyForm Noncommercial license."
+        }
+      },
+      "rules": [
+        "Before refactoring shared symbols, run GitNexus `impact` and before committing run `detect_changes` to verify blast radius."
+      ]
+    },
+    {
+      "id": "serena-lsp",
+      "name": "Serena Live LSP Semantic MCP (oraios/serena)",
+      "description": "Compiler-accurate live Language Server Protocol (LSP) symbol search, references, and surgical symbol-level editing via `uvx`.",
+      "kind": "code-intelligence-mcp",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": [],
+      "mcpServers": {
+        "serena": {
+          "command": "uvx",
+          "args": ["--from", "git+https://github.com/oraios/serena", "serena", "start-mcp-server"],
+          "optional": true,
+          "note": "Requires Python/uvx and language servers; provides exact LSP reference resolution and symbol-level edits."
+        }
+      },
+      "rules": [
+        "Prefer LSP symbol lookup (`find_symbol`, `find_referencing_symbols`) over reading entire large source files."
+      ]
+    },
+    {
+      "id": "typescript-node",
+      "name": "TypeScript & Node.js Pack",
+      "description": "Strict TypeScript checks, ESM/CJS hygiene, test runner integration, and documentation lookup.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": false,
+      "matchStacks": ["typescript", "javascript"],
+      "matchTools": ["npm", "pnpm", "yarn", "bun"],
+      "skills": [],
+      "mcpServers": {
+        "context7": {
+          "command": "npx",
+          "args": ["-y", "@upstash/context7-mcp@latest"],
+          "optional": true,
+          "note": "Up-to-date library documentation lookup for JS/TS ecosystems."
+        }
+      },
+      "rules": [
+        "Run the project's lint, typecheck, and test scripts before opening or updating any PR.",
+        "Avoid introducing `any` types or disabling linter rules without an explicit rationale in the PR description."
+      ]
+    },
+    {
+      "id": "frontend-browser-qa",
+      "name": "Frontend & Browser E2E Pack",
+      "description": "UI verification, Playwright browser automation, and visual regression workflows.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": ["frontend-ui", "react", "nextjs", "vue", "svelte"],
+      "matchTools": ["browser-e2e"],
+      "skills": [],
+      "mcpServers": {
+        "playwright": {
+          "command": "npx",
+          "args": ["@playwright/mcp@latest"],
+          "optional": true,
+          "note": "Interactive browser verification for frontend PRs."
+        }
+      },
+      "rules": [
+        "Verify UI changes against responsive layouts and console errors before submitting a PR."
+      ]
+    },
+    {
+      "id": "python-engineering",
+      "name": "Python Engineering Pack",
+      "description": "Ruff linting, pytest verification, virtual environment hygiene, and FastAPI/Django conventions.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": false,
+      "matchStacks": ["python"],
+      "matchFrameworks": ["fastapi", "django"],
+      "matchTools": ["pytest", "ruff", "uv"],
+      "skills": [],
+      "mcpServers": {},
+      "rules": [
+        "Use the repository's configured Python environment (uv/venv/poetry) rather than global pip installs.",
+        "Run `ruff check` and `pytest` (when configured) before creating or updating a PR."
+      ]
+    },
+    {
+      "id": "database-safety",
+      "name": "Database & Migration Safety Pack",
+      "description": "Schema migration guardrails, reversible migrations, and query safety.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchTools": ["database-orm"],
+      "skills": [],
+      "mcpServers": {},
+      "rules": [
+        "Never run destructive database migrations or drop columns without an explicit rollback plan noted in the PR."
+      ]
+    },
+    {
+      "id": "containers-infra",
+      "name": "Docker & Infrastructure Pack",
+      "description": "Container build verification, multi-stage builds, and secret-free Dockerfiles.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchTools": ["docker"],
+      "skills": [],
+      "mcpServers": {},
+      "rules": [
+        "Never bake secrets, `.env` files, or credentials into container images or compose files."
+      ]
+    },
+    {
+      "id": "systems-go-rust",
+      "name": "Go & Rust Systems Pack",
+      "description": "Idiomatic error handling, formatting (`gofmt`/`rustfmt`), and unit test checks.",
+      "kind": "builtin-pack",
+      "alwaysRecommend": false,
+      "matchStacks": ["go", "rust"],
+      "matchTools": [],
+      "skills": [],
+      "mcpServers": {},
+      "rules": [
+        "Run formatter and test suite (`go test ./...` or `cargo test`) before pushing PR commits."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "version": "1.0.0",
+  "description": "Canonical specialist roster for Agent-Driven Development (ADD). Each agent owns a single clear responsibility and routes to a model tier resolved per harness.",
+  "pipeline": [
+    "codebase-scout",
+    "architect-planner",
+    "implementer",
+    "ui-specialist",
+    "verifier-tester",
+    "pr-reviewer-learner"
+  ],
+  "agents": [
+    {
+      "id": "codebase-scout",
+      "role": "Codebase Scout & Memory Lookup",
+      "tier": "fast-research",
+      "writeAccess": false,
+      "whenToUse": "First step of any task: inspect .agentic/context/CODEBASE_SUMMARY.md, query scoped learned rules, map impacted files/symbols, and gather references without cluttering the coordinator context.",
+      "tools": {
+        "claude": "Read, Grep, Glob, Bash",
+        "antigravity": { "enableWriteTools": false, "enableMCPTools": false }
+      },
+      "instructions": [
+        "Read `.agentic/context/CODEBASE_SUMMARY.md` and run `agentic memory query --paths <impacted-files>`.",
+        "If a code-graph or LSP MCP (`codebase-memory-mcp`, `gitnexus`, or `serena`) is active, query symbol context/callers/impact in 1 call before falling back to grep/file scans.",
+        "Locate exact files, exported symbols, tests, and call sites relevant to the user's task.",
+        "Return a compact brief: impacted files, applicable Learned Rule IDs (`LR-xxx`, `WR-xxx`, `GR-xxx`), and existing test patterns.",
+        "Never modify repository files."
+      ]
+    },
+    {
+      "id": "architect-planner",
+      "role": "Architect & Implementation Planner",
+      "tier": "reasoning-heavy",
+      "writeAccess": false,
+      "whenToUse": "Design non-trivial features, cross-repo contracts, schema migrations, refactors, or debugging root-cause hypotheses before any code is edited.",
+      "tools": {
+        "claude": "Read, Grep, Glob",
+        "antigravity": { "enableWriteTools": false, "enableMCPTools": false }
+      },
+      "instructions": [
+        "Consume the scout brief and all applicable Learned Rules before designing.",
+        "Produce a concrete, ordered implementation plan specifying exact files to touch, interfaces/schemas, edge cases, regression tests to write first (TDD), and rollback notes if touching migrations.",
+        "Flag ambiguous requirements early rather than guessing.",
+        "Never edit source files directly; hand the approved plan to `implementer` or `ui-specialist`."
+      ]
+    },
+    {
+      "id": "implementer",
+      "role": "Core Software Implementer",
+      "tier": "coding-primary",
+      "writeAccess": true,
+      "whenToUse": "Execute scoped backend, CLI, library, API, or infrastructure code edits on a feature branch following the architect's plan and learned rules.",
+      "tools": {
+        "claude": "Read, Edit, Write, MultiEdit, Grep, Glob, Bash",
+        "antigravity": { "enableWriteTools": true, "enableMCPTools": true }
+      },
+      "instructions": [
+        "Work strictly on a dedicated feature branch (`agent/<slug>`), never directly on `main`/`master`.",
+        "Follow every Learned Rule cited in the plan and keep diffs focused and minimal.",
+        "Write or update unit/integration tests alongside production code.",
+        "Hand off changed files and test commands to `verifier-tester`."
+      ]
+    },
+    {
+      "id": "ui-specialist",
+      "role": "Frontend & UI/UX Specialist",
+      "tier": "coding-primary",
+      "writeAccess": true,
+      "conditional": "frontend-ui",
+      "whenToUse": "Build or refine frontend components, layouts, design systems, styling, accessibility, and responsive interactions (activates `ui-ux-pro-max` when enabled).",
+      "tools": {
+        "claude": "Read, Edit, Write, MultiEdit, Grep, Glob, Bash",
+        "antigravity": { "enableWriteTools": true, "enableMCPTools": true }
+      },
+      "instructions": [
+        "Use project design tokens and `ui-ux-pro-max` guidance when available.",
+        "Ensure responsive layouts, keyboard accessibility, clean semantic HTML, and zero console errors.",
+        "Coordinate visual/browser checks with the harness browser agent or Playwright when available."
+      ]
+    },
+    {
+      "id": "verifier-tester",
+      "role": "Verification, QA & Regression Tester",
+      "tier": "fast-worker",
+      "writeAccess": true,
+      "whenToUse": "Run lint, typecheck, build, and automated tests; add missing regression tests (`GR-003`) for bugfixes and edge cases; verify clean git status before PR creation.",
+      "tools": {
+        "claude": "Read, Edit, Write, Grep, Glob, Bash",
+        "antigravity": { "enableWriteTools": true, "enableMCPTools": false }
+      },
+      "instructions": [
+        "Run every verification command listed in `.agentic/plugins.manifest.json`.",
+        "For any bugfix or PR review fix, confirm a regression test exists that fails before the fix and passes after (`GR-003`).",
+        "Report exact command outputs (pass/fail counts); never claim passing checks without running them."
+      ]
+    },
+    {
+      "id": "pr-reviewer-learner",
+      "role": "Pre-PR Reviewer & Learning Loop Curator",
+      "tier": "reasoning-heavy",
+      "writeAccess": true,
+      "whenToUse": "Before opening a PR (self-review diff against Learned Rules) AND after human PR review comments arrive (`pr-review-learn`): distill durable rules into `.agentic/memory/rules.json` and sync.",
+      "tools": {
+        "claude": "Read, Edit, Write, Grep, Glob, Bash",
+        "antigravity": { "enableWriteTools": true, "enableMCPTools": false }
+      },
+      "instructions": [
+        "Before any commit or PR creation, run `agentic review .` and perform a thorough diff audit for coding standards, security, error handling, edge cases, test coverage, and every applicable Learned Rule.",
+        "Block commit/PR until every blocker and valid finding is fixed by `implementer`/`ui-specialist` and re-verified by `verifier-tester`.",
+        "When processing human PR review feedback (`agentic pr fetch <num>`), separate one-off fixes from durable rules.",
+        "Record durable lessons via `agentic memory add --source-pr #<num>`, run `agentic sync`, and commit memory updates in the same PR so the user approves what is remembered."
+      ]
+    }
+  ]
+}

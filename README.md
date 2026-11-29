@@ -89,7 +89,7 @@ curl.exe -fsSL https://raw.githubusercontent.com/dubbyding/agentic-setup/main/in
 ```
 
 What the one-line installer does automatically:
-1. Verifies `git` and `node >= 20`.
+1. Verifies `git` and `node >= 22.18` (for native TypeScript execution).
 2. Clones (or updates via `git pull --ff-only`) this repository into `~/.agentic-setup`.
 3. Installs an `agentic` CLI shim into `~/.local/bin` (and adds it to your User `PATH` on Windows).
 4. Runs `agentic install-global` to wire global skills, specialist agents, hooks, and rules for **Antigravity**, **Claude Code**, **Codex CLI**, **OpenClaw**, and **Hermes**.
@@ -151,11 +151,11 @@ Quick cheat sheet once installed:
 
 When you run `agentic init <dir>` (or activate the `setup-project` skill), the toolkit executes a 6-step onboarding pipeline:
 
-### 1. Topology Auto-Detection (`src/lib/workspace.mjs`)
+### 1. Topology Auto-Detection (`src/lib/workspace.ts`)
 - **Single-Folder / Single-Repo Mode**: Used automatically when `<dir>/.git` exists or `<dir>` contains no nested child `.git` repos.
 - **Multi-Repo Workspace Mode**: Used automatically when `<dir>` does **not** have `.git` at root and contains 1 or more child repositories (scanned up to 2 levels deep, e.g. `frontend/`, `backend/`, `services/auth/`, `infra/`). You can also force explicit paths with `--multi-repo` or `--repos frontend,backend,infra`.
 
-### 2. Full Codebase Inspection & Summary (`src/lib/analyze.mjs`)
+### 2. Full Codebase Inspection & Summary (`src/lib/analyze.ts`)
 Before writing a single line of code, `agentic init` runs `agentic analyze` across **every source and config file** (skipping `node_modules`, `.git`, build outputs, lockfiles, `.venv`, etc.):
 - Extracts languages, line counts, test coverage map, leading docstrings/comments, exported functions/classes/types/routes, and repository conventions (ESM vs CJS, test naming, ESLint/Prettier/Biome/Ruff/TSConfig).
 - Writes:
@@ -164,7 +164,7 @@ Before writing a single line of code, `agentic init` runs `agentic analyze` acro
 - Embeds a compact **Codebase Map & Summary** digest inside `AGENTS.md` so every agent starts turn 1 oriented on the architecture.
 - **In multi-repo mode**: Generates both **per-repo** `CODEBASE_SUMMARY.md` files AND an aggregated **root workspace** `.agentic/context/CODEBASE_SUMMARY.md` + root `AGENTS.md` workspace map linking every child repo.
 
-### 3. Historical PR Review Harvest (`src/lib/pr.mjs`)
+### 3. Historical PR Review Harvest (`src/lib/pr.ts`)
 So the agent does not repeat mistakes you already corrected in past PRs, `agentic init` automatically runs `agentic pr harvest` (configurable via `--pr-limit 30` or skipped with `--skip-prs`):
 - Pulls past GitHub PRs (`--state all`), inline review comments (paginated safely with `--paginate --slurp`), and review summaries.
 - Filters out noise (`LGTM`, `+1`, bot-only comments), classifies categories (`testing`, `security`, `architecture`, `style`, `performance`, `git-pr`), derives path globs, and writes:
@@ -172,12 +172,12 @@ So the agent does not repeat mistakes you already corrected in past PRs, `agenti
   - `.agentic/memory/pr-history-digest.json`
 - During `setup-project`, the agent reads `PR_HISTORY_REVIEW.md`, distills recurring reviewer preferences via `agentic memory add --source-pr "#<N>"`, runs `agentic sync`, and includes those baseline rules in the initial setup PR for your approval.
 
-### 4. Stack Detection & Dynamic Plugin Discovery (`src/lib/detect.mjs`, `src/lib/plugins.mjs`)
+### 4. Stack Detection & Dynamic Plugin Discovery (`src/lib/detect.ts`, `src/lib/plugins.ts`)
 - Inspects `package.json`, `tsconfig.json`, `pyproject.toml`, `requirements.txt`, `go.mod`, `Cargo.toml`, `Dockerfile`, `wrangler.toml`, `vercel.json`, `supabase/`, `terraform/`, `k8s/`, Tailwind, Playwright/Cypress, Prisma/Drizzle, Sentry, Stripe, and Auth libraries.
 - Automatically enables only the matching capability packs per repo (for example, in a multi-repo workspace, `frontend/` gets `ui-ux-pro-max` + `frontend-browser-qa`, while `backend/` gets `python-engineering` + `containers-infra` — never bloating backend repos with UI packs!).
 - Writes `.agentic/context/plugin-discovery.json` with tailored **dynamic marketplace & MCP search queries** so the agent actively searches for extra ideal plugins/MCPs for that exact repo during onboarding.
 
-### 5. Non-Destructive Cross-Agent Sync (`src/lib/sync.mjs`)
+### 5. Non-Destructive Cross-Agent Sync (`src/lib/sync.ts`)
 Writes all managed content inside `<!-- AGENTIC:BEGIN ... -->` / `<!-- AGENTIC:END ... -->` blocks (and `# AGENTIC:BEGIN PROFILES` in `.codex/config.toml`) so **your custom project notes outside the markers are never overwritten**.
 
 ### 6. Initial Setup PR
@@ -199,7 +199,7 @@ Memory is stored as structured JSON (`rules.json`) + an append-only audit trail 
 
 When working inside a child repo of a multi-repo workspace, `agentic sync` and `agentic memory query` automatically merge all three tiers (`Local -> Workspace -> Global`).
 
-### Guardrails Built Into Memory (`src/lib/memory.mjs`)
+### Guardrails Built Into Memory (`src/lib/memory.ts`)
 - **PR-Gated Approval**: During `pr-review-learn`, new rules are committed to the **same PR branch** as the code fixes, and listed in the PR reply comment (`agentic pr record-fix`). Nothing becomes permanent on `main` until you approve and merge the PR.
 - **Duplicate Guard**: `agentic memory add` calculates token-overlap similarity against existing rules and blocks near-duplicates automatically unless `--force` is passed.
 - **Scoped Queries**: Rules carry file-glob scopes (`--scope "src/api/**"`) and tags (`--tags "typescript,security"`). Agents query only relevant rules before editing via `agentic memory query --paths <files>`.
@@ -307,8 +307,8 @@ Paired with the on-demand **`security-auditor`** specialist agent and **`securit
 ## How Each Harness Connects (Antigravity, Claude, Codex, OpenClaw, Hermes)
 
 ### What `agentic install-global` Sets Up
-- **Antigravity**: `~/.gemini/config/skills/` (all 6 skills) + `~/.gemini/config/plugins/agentic-loop/` (`plugin.json`, `hooks.json`, cross-platform Node hooks, `rules/AGENTS.md`).
-- **Claude Code**: `~/.claude/skills/`, `~/.claude/agents/*.md` (all 6 specialist subagents), and managed block in `~/.claude/CLAUDE.md`.
+- **Antigravity**: `~/.gemini/config/skills/` (all 7 skills) + `~/.gemini/config/plugins/agentic-loop/` (`plugin.json`, `hooks.json`, cross-platform Node hooks, `rules/AGENTS.md`).
+- **Claude Code**: `~/.claude/skills/`, `~/.claude/agents/*.md` (all 7 specialist subagents), and managed block in `~/.claude/CLAUDE.md`.
 - **OpenAI Codex CLI**: `~/.agents/skills/` and managed block in `~/.codex/AGENTS.md`.
 - **OpenClaw**: `~/.agents/skills/` and `~/.openclaw/agentic-loop/` (`openclaw.agentic.json`, `pr-watcher.prompt.md`, README).
 - **Hermes Agent**: `~/.hermes/skills/` and `~/.hermes/agentic-loop/` (`config.snippet.yaml`, `cron-jobs.yaml`, README).
@@ -347,7 +347,7 @@ Paired with the on-demand **`security-auditor`** specialist agent and **`securit
 | | `agentic plugins discover [dir]` | Show catalog matches + dynamic marketplace/MCP search queries |
 | | `agentic plugins enable <id> [dir]` / `disable <id> [dir]` | Toggle a pack in `.agentic/plugins.manifest.json` and re-sync |
 | | `agentic plugins install <id\|--enabled> [dir] [--dry-run]` | Install external skill packs (`superpowers`, `caveman`, `ui-ux-pro-max`, `gitnexus-graph`) |
-| **Specialist Agents** | `agentic agents list [dir]` | Show all 6 specialist agents and resolved models across all 5 harnesses |
+| **Specialist Agents** | `agentic agents list [dir]` | Show all 7 specialist agents and resolved models across all 5 harnesses |
 | | `agentic agents models` | Show capability tiers & harness default models |
 | | `agentic agents set-model <id> --harness <h> --model <m> [--reasoning-effort <lvl>]` | Pin an agent to any connected model in a harness and re-sync |
 | **Learning Memory** | `agentic memory list [dir] [--global]` | List active learned rules |
@@ -371,32 +371,48 @@ Paired with the on-demand **`security-auditor`** specialist agent and **`securit
 Agentic Setup/
 ├── install.sh                        # One-line curl installer (macOS / Linux / WSL / Git Bash)
 ├── install.ps1                       # One-line curl / irm installer (Windows PowerShell)
-├── bin/agentic.mjs                   # Zero-dependency Node ESM CLI entrypoint
+├── tsconfig.json                     # Strict TypeScript config (erasableSyntaxOnly, NodeNext ESM)
+├── bin/
+│   ├── agentic.ts                    # TypeScript CLI entrypoint
+│   └── agentic.mjs                   # Node ESM compatibility shim forwarding to src/cli.ts
 ├── src/
-│   ├── cli.mjs                       # Command router & flag parser
+│   ├── cli.ts                        # Command router & flag parser
 │   └── lib/
-│       ├── analyze.mjs               # Full-codebase file scanner & CODEBASE_SUMMARY.md generator
-│       ├── agents.mjs                # 6-agent ADD roster & 5-harness model compiler
-│       ├── detect.mjs                # Polyglot stack, framework, cloud & tool auto-detector
-│       ├── doctor.mjs                # Environment, auth, budget & memory health checker
-│       ├── fs-utils.mjs              # Safe cross-platform FS, glob matching & managed-block helpers
-│       ├── init.mjs                  # Single-folder & multi-repo workspace bootstrapper
-│       ├── install-global.mjs        # Global installer for all 5 agent home directories
-│       ├── memory.mjs                # 3-tier PR-gated memory engine (LR/WR/GR, dedupe, 24KB budget)
-│       ├── plugins.mjs               # Catalog matcher, dynamic discovery planner & pack installer
-│       ├── pr.mjs                    # GitHub PR fetcher (--paginate --slurp), history harvester & summary builder
-│       ├── review.mjs                # Pre-commit code review engine (standards, secrets, branch, rules)
-│       ├── sync.mjs                  # Multi-agent sync compiler (single & multi-repo)
-│       └── workspace.mjs             # Single vs. multi-repo topology detection & cross-repo summaries
+│       ├── types.ts                  # Shared strict TypeScript interfaces & types
+│       ├── analyze.ts                # Full-codebase file scanner & CODEBASE_SUMMARY.md generator
+│       ├── agents.ts                 # 7-agent ADD roster (incl. security-auditor) & 5-harness compiler
+│       ├── detect.ts                 # Polyglot stack, framework, cloud & tool auto-detector
+│       ├── doctor.ts                 # Environment, auth, budget & memory health checker
+│       ├── fs-utils.ts               # Safe cross-platform FS, glob matching & managed-block helpers
+│       ├── init.ts                   # Single-folder & multi-repo workspace bootstrapper
+│       ├── install-global.ts         # Global installer for all 5 agent home directories
+│       ├── memory.ts                 # 3-tier PR-gated memory engine (LR/WR/GR, dedupe, 24KB budget)
+│       ├── plugins.ts                # Catalog matcher, dynamic discovery planner & pack installer
+│       ├── pr.ts                     # GitHub PR fetcher (--paginate --slurp), history harvester & summary builder
+│       ├── review.ts                 # Pre-commit code review engine (standards, secrets, branch, rules)
+│       ├── sync.ts                   # Multi-agent sync compiler (single & multi-repo)
+│       └── workspace.ts              # Single vs. multi-repo topology detection & cross-repo summaries
 ├── core/
-│   ├── agents/                       # Canonical specialist roster & harness model tier defaults
-│   ├── catalog/                      # Conditional plugin, skill & MCP catalog (plugins.catalog.json)
-│   ├── hooks/                        # Cross-platform Node SessionStart & PreToolUse gate hooks
+│   ├── agents/                       # Canonical 7-agent specialist roster & harness model tier defaults
+│   ├── catalog/                      # Conditional plugin, skill, security & code-graph MCP catalog
+│   ├── hooks/                        # Zero-dependency Node (.mjs) SessionStart & PreToolUse gate hooks
 │   ├── rules/                        # Canonical operating protocol & PR-gated learning standards
-│   ├── skills/                       # 6 universal agentskills.io SKILL.md workflows
+│   ├── skills/                       # 7 universal agentskills.io SKILL.md workflows
 │   └── templates/                    # GitHub PR template & authorized PR-loop GitHub Actions workflow
 ├── adapters/                         # Runtime configs & autonomous runner setups (OpenClaw, Hermes, etc.)
 ├── docs/HOW_TO_RUN.md                # Day-1 to Day-N prompts & walkthrough for all 5 harnesses
 ├── memory/                           # Global personal learned rules (`GR-001`..`GR-004` + promoted rules)
-└── test/agentic.test.mjs             # Automated Node test suite (`node --test test/agentic.test.mjs`)
+└── test/agentic.test.ts              # Strict TypeScript Node test suite (`node --test test/agentic.test.ts`)
+```
+
+---
+
+## Development & Verification
+
+```bash
+npm install          # Installs devDependencies only (typescript, @types/node)
+npm run typecheck    # Strict TypeScript check (`tsc --noEmit`)
+npm test             # Native Node TypeScript test runner (`node --test test/agentic.test.ts`)
+npm run build        # Optional JS emit to `dist/` (`tsc`)
+node ./bin/agentic.mjs review . --all
 ```

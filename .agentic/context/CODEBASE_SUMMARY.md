@@ -1,40 +1,42 @@
 # Codebase Summary — Agentic Setup
 
-_Generated automatically on 2026-11-29T13:22:55.413Z by inspecting every source file in the repository._
+_Generated automatically on 2026-11-29T16:25:30.052Z by inspecting every source file in the repository._
 
 ## Overview
-- **Total Code & Config Files Inspected**: 36
-- **Total Lines of Code**: 6,356
+- **Total Code & Config Files Inspected**: 39
+- **Total Lines of Code**: 7,330
 - **Test Files**: 1
-- **Languages**: javascript (20), json (9), yaml (4), toml (1), powershell (1), shell (1)
+- **Languages**: typescript (17), json (10), javascript (5), yaml (4), toml (1), powershell (1), shell (1)
 
 ## Detected Conventions & Tooling
+- TypeScript compiler config present
 - Module style: ES Modules (`import`/`export`)
 - Test layout: *.test.* (1 test file(s))
 
 ## Directory Architecture
-- `/` — 3 file(s), 198 lines (json, powershell, shell)
+- `/` — 4 file(s), 227 lines (json, powershell, shell)
 - `.github/workflows/` — 1 file(s), 77 lines (yaml)
 - `adapters/antigravity/` — 1 file(s), 5 lines (json)
 - `adapters/claude/` — 2 file(s), 35 lines (json)
 - `adapters/codex/` — 1 file(s), 7 lines (toml)
 - `adapters/hermes/` — 2 file(s), 40 lines (yaml)
 - `adapters/openclaw/` — 1 file(s), 25 lines (json)
-- `bin/` — 1 file(s), 6 lines (javascript)
-- `core/agents/` — 2 file(s), 180 lines (json)
-- `core/catalog/` — 1 file(s), 279 lines (json)
+- `bin/` — 2 file(s), 12 lines (javascript, typescript)
+- `core/agents/` — 2 file(s), 199 lines (json)
+- `core/catalog/` — 1 file(s), 345 lines (json)
 - `core/hooks/` — 4 file(s), 311 lines (javascript)
 - `core/templates/` — 1 file(s), 77 lines (yaml)
 - `memory/` — 1 file(s), 76 lines (json)
-- `src/` — 1 file(s), 806 lines (javascript)
-- `src/lib/` — 13 file(s), 3611 lines (javascript)
-- `test/` — 1 file(s), 623 lines (javascript)
+- `src/` — 1 file(s), 813 lines (typescript)
+- `src/lib/` — 14 file(s), 4433 lines (typescript)
+- `test/` — 1 file(s), 648 lines (typescript)
 
 ## File-by-File Inventory
 ### `/`
 - **`install.ps1`** _(powershell, 92L)_ — Agentic Setup one-line installer for Windows PowerShell Usage:
 - **`install.sh`** _(shell, 76L)_
-- **`package.json`** _(json, 30L)_
+- **`package.json`** _(json, 36L)_
+- **`tsconfig.json`** _(json, 23L)_
 
 ### `.github/workflows/`
 - **`.github/workflows/agentic-pr-loop.yml`** _(yaml, 77L)_
@@ -58,13 +60,14 @@ _Generated automatically on 2026-11-29T13:22:55.413Z by inspecting every source 
 
 ### `bin/`
 - **`bin/agentic.mjs`** _(javascript, 6L)_
+- **`bin/agentic.ts`** _(typescript, 6L)_
 
 ### `core/agents/`
 - **`core/agents/harness-models.json`** _(json, 63L)_
-- **`core/agents/roster.json`** _(json, 117L)_
+- **`core/agents/roster.json`** _(json, 136L)_
 
 ### `core/catalog/`
-- **`core/catalog/plugins.catalog.json`** _(json, 279L)_
+- **`core/catalog/plugins.catalog.json`** _(json, 345L)_
 
 ### `core/hooks/`
 - **`core/hooks/antigravity-pre-tool.mjs`** _(javascript, 109L)_ — Antigravity PreToolUse Safety & Pre-Commit Review Gate Hook 1. Asks confirmation before direct pushes to main/master or force pushes (GR-001).
@@ -79,22 +82,23 @@ _Generated automatically on 2026-11-29T13:22:55.413Z by inspecting every source 
 - **`memory/rules.json`** _(json, 76L)_
 
 ### `src/`
-- **`src/cli.mjs`** _(javascript, 806L)_ — exports/symbols: `TOOLKIT_ROOT`, `parseArgs`, `runCli`
+- **`src/cli.ts`** _(typescript, 813L)_ — exports/symbols: `TOOLKIT_ROOT`, `FlagValue`, `ParsedArgs`, `parseArgs`, `runCli`
 
 ### `src/lib/`
-- **`src/lib/agents.mjs`** _(javascript, 331L)_ — exports/symbols: `SUPPORTED_HARNESSES`, `loadCanonicalRoster`, `loadHarnessModels`, `getAgentsManifestPath`, `loadOrBuildAgentsManifest`, `saveAgentsManifest`, `resolveAgentRoster`, `setAgentModelOverride`, `buildCompactAgentsTable`, `syncAgentDefinitions`
-- **`src/lib/analyze.mjs`** _(javascript, 494L)_ — exports/symbols: `getCodebaseContextPaths`, `buildCodebaseSummaryMarkdown`, `buildCompactArchitectureDigest`, `analyzeCodebase`
-- **`src/lib/detect.mjs`** _(javascript, 202L)_ — exports/symbols: `detectProjectStack`
-- **`src/lib/doctor.mjs`** _(javascript, 105L)_ — exports/symbols: `runDoctor`
-- **`src/lib/fs-utils.mjs`** _(javascript, 148L)_ — exports/symbols: `ensureDir`, `readText`, `readJson`, `writeText`, `writeJson`, `appendJsonl`, `copyDirRecursive`, `upsertManagedBlock`, `resolveHome`, `fileExists`, `toPosixPath`, `matchGlob`
-- **`src/lib/init.mjs`** _(javascript, 263L)_ — exports/symbols: `initProject`
-- **`src/lib/install-global.mjs`** _(javascript, 160L)_ — exports/symbols: `installGlobal`
-- **`src/lib/memory.mjs`** _(javascript, 382L)_ — exports/symbols: `getLocalMemoryPaths`, `getGlobalMemoryPaths`, `loadMemoryStore`, `saveMemoryStore`, `computeTextSimilarity`, `findSimilarRules`, `addLearnedRule`, `reinforceRule`, `deprecateRule`, `queryRules`, `loadMergedRules`, `compileLearnedRulesMarkdown`
-- **`src/lib/plugins.mjs`** _(javascript, 314L)_ — exports/symbols: `loadPluginCatalog`, `recommendPlugins`, `buildPluginDiscoveryPlan`, `getProjectManifestPath`, `loadOrBuildManifest`, `saveProjectManifest`, `resolveEnabledPlugins`, `installExternalPluginPack`
-- **`src/lib/pr.mjs`** _(javascript, 348L)_ — exports/symbols: `extractReviewCandidates`, `buildPrHistoryReviewMarkdown`, `harvestPrHistory`, `fetchPrReviewDigest`, `buildFixSummaryMarkdown`, `logPrFixEvent`
-- **`src/lib/review.mjs`** _(javascript, 326L)_ — exports/symbols: `runPreCommitReview`
-- **`src/lib/sync.mjs`** _(javascript, 326L)_ — exports/symbols: `syncProject`, `syncWorkspaceOrProject`
-- **`src/lib/workspace.mjs`** _(javascript, 212L)_ — exports/symbols: `getWorkspaceManifestPath`, `detectWorkspaceTopology`, `findParentWorkspaceRoot`, `buildMultiRepoSummaryMarkdown`, `buildCompactWorkspaceMap`, `saveWorkspaceManifest`, `writeMultiRepoSummary`
+- **`src/lib/agents.ts`** _(typescript, 394L)_ — exports/symbols: `SUPPORTED_HARNESSES`, `CanonicalRosterFile`, `HarnessConfigSpec`, `HarnessModelsFile`, `AgentsManifest`, `ResolvedAgentRoster`, `loadCanonicalRoster`, `loadHarnessModels`, `getAgentsManifestPath`, `loadOrBuildAgentsManifest`, `saveAgentsManifest`, `resolveAgentRoster`
+- **`src/lib/analyze.ts`** _(typescript, 504L)_ — exports/symbols: `getCodebaseContextPaths`, `buildCodebaseSummaryMarkdown`, `buildCompactArchitectureDigest`, `AnalyzeCodebaseResult`, `analyzeCodebase`
+- **`src/lib/detect.ts`** _(typescript, 221L)_ — exports/symbols: `detectProjectStack`
+- **`src/lib/doctor.ts`** _(typescript, 119L)_ — exports/symbols: `DoctorCheck`, `DoctorReport`, `runDoctor`
+- **`src/lib/fs-utils.ts`** _(typescript, 162L)_ — exports/symbols: `ensureDir`, `readText`, `readJson`, `writeText`, `writeJson`, `appendJsonl`, `CopyDirOptions`, `copyDirRecursive`, `ManagedBlockOptions`, `upsertManagedBlock`, `resolveHome`, `fileExists`
+- **`src/lib/init.ts`** _(typescript, 320L)_ — exports/symbols: `InitOptions`, `SingleInitResult`, `MultiRepoChildInitResult`, `MultiRepoInitResult`, `InitProjectResult`, `initProject`
+- **`src/lib/install-global.ts`** _(typescript, 171L)_ — exports/symbols: `InstallGlobalResult`, `installGlobal`
+- **`src/lib/memory.ts`** _(typescript, 470L)_ — exports/symbols: `MemoryPaths`, `getLocalMemoryPaths`, `getGlobalMemoryPaths`, `loadMemoryStore`, `saveMemoryStore`, `computeTextSimilarity`, `findSimilarRules`, `AddRuleInput`, `AddRuleOptions`, `AddRuleResult`, `addLearnedRule`, `reinforceRule`
+- **`src/lib/plugins.ts`** _(typescript, 421L)_ — exports/symbols: `loadPluginCatalog`, `RecommendContext`, `PluginRecommendation`, `recommendPlugins`, `DiscoveryQuery`, `PluginDiscoveryPlan`, `buildPluginDiscoveryPlan`, `getProjectManifestPath`, `loadOrBuildManifest`, `saveProjectManifest`, `ResolvedPluginsResult`, `resolveEnabledPlugins`
+- **`src/lib/pr.ts`** _(typescript, 491L)_ — exports/symbols: `InlineReviewComment`, `ReviewSummaryItem`, `IssueCommentItem`, `PrMetadata`, `PrReviewDigest`, `PrReviewError`, `ReviewCandidate`, `extractReviewCandidates`, `buildPrHistoryReviewMarkdown`, `fetchPrReviewDigest`, `HarvestPrHistoryResult`, `harvestPrHistory`
+- **`src/lib/review.ts`** _(typescript, 355L)_ — exports/symbols: `PreCommitReviewReport`, `runPreCommitReview`
+- **`src/lib/sync.ts`** _(typescript, 362L)_ — exports/symbols: `SyncProjectResult`, `syncProject`, `syncWorkspaceOrProject`
+- **`src/lib/types.ts`** _(typescript, 200L)_ — exports/symbols: `ProjectDetection`, `LearnedRule`, `MemoryStore`, `McpServerConfig`, `PluginInstallConfig`, `PluginCatalogEntry`, `PluginCatalog`, `ProjectManifest`, `CodeFileEntry`, `DirectorySummary`, `CodebaseIndex`, `WorkspaceRepoRef`
+- **`src/lib/workspace.ts`** _(typescript, 243L)_ — exports/symbols: `getWorkspaceManifestPath`, `DetectTopologyOptions`, `WorkspaceTopology`, `detectWorkspaceTopology`, `findParentWorkspaceRoot`, `MultiRepoChildSummaryInput`, `buildMultiRepoSummaryMarkdown`, `buildCompactWorkspaceMap`, `saveWorkspaceManifest`, `writeMultiRepoSummary`
 
 ### `test/`
-- **`test/agentic.test.mjs`** _(javascript, 623L, test)_ — exports/symbols: `ok`, `App`, `fetchUser`
+- **`test/agentic.test.ts`** _(typescript, 648L, test)_ — exports/symbols: `ok`, `App`, `fetchUser`

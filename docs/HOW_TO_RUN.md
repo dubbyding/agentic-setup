@@ -110,6 +110,24 @@ codex --profile pr-reviewer-learner "Run pre-commit-review on the current diff."
 
 ---
 
+## Running an On-Demand Security Audit (Open-Source MCPs + `security-auditor`)
+
+Whenever you want a deep security audit on any project initialized with `agentic` (especially auth, payments, APIs, or pre-release):
+
+> **Prompt:**
+> `Use the security-audit skill and security-auditor agent to run a full OWASP, secrets, dependency CVE, and IaC security audit on this repository.`
+
+To wire open-source security scanners/MCPs into that project:
+```bash
+agentic plugins enable openaudit-security-mcp    # Semgrep + Trivy + Gitleaks MCP
+agentic plugins enable semgrep-security-mcp      # Official Semgrep SAST MCP
+agentic plugins enable trailofbits-security      # Trail of Bits audit skills
+agentic plugins install trailofbits-security
+```
+*(Set `"enableOptionalMcp": true` in `.agentic/plugins.manifest.json` and run `agentic sync` to emit the MCP configs for Antigravity & Claude Code.)*
+
+---
+
 ## Handling Your PR Review Comments (The Learning Loop)
 
 After you review the PR on GitHub and leave inline comments or click **Request Changes**:

@@ -2,17 +2,18 @@
   "version": "1.0.0",
   "projectName": "Agentic Setup",
   "root": "D:\\personal-projects\\Agentic Setup",
-  "generatedAt": "2026-11-29T13:22:55.413Z",
+  "generatedAt": "2026-11-29T16:25:30.052Z",
   "totals": {
-    "fileCount": 36,
-    "totalLines": 6356,
+    "fileCount": 39,
+    "totalLines": 7330,
     "testFileCount": 1
   },
   "byLanguage": {
     "yaml": 4,
-    "json": 9,
+    "json": 10,
     "toml": 1,
-    "javascript": 20,
+    "javascript": 5,
+    "typescript": 17,
     "powershell": 1,
     "shell": 1
   },
@@ -60,22 +61,23 @@
       ]
     },
     "bin": {
-      "fileCount": 1,
-      "lines": 6,
+      "fileCount": 2,
+      "lines": 12,
       "languages": [
-        "javascript"
+        "javascript",
+        "typescript"
       ]
     },
     "core/agents": {
       "fileCount": 2,
-      "lines": 180,
+      "lines": 199,
       "languages": [
         "json"
       ]
     },
     "core/catalog": {
       "fileCount": 1,
-      "lines": 279,
+      "lines": 345,
       "languages": [
         "json"
       ]
@@ -95,8 +97,8 @@
       ]
     },
     ".": {
-      "fileCount": 3,
-      "lines": 198,
+      "fileCount": 4,
+      "lines": 227,
       "languages": [
         "json",
         "powershell",
@@ -112,27 +114,28 @@
     },
     "src": {
       "fileCount": 1,
-      "lines": 806,
+      "lines": 813,
       "languages": [
-        "javascript"
+        "typescript"
       ]
     },
     "src/lib": {
-      "fileCount": 13,
-      "lines": 3611,
+      "fileCount": 14,
+      "lines": 4433,
       "languages": [
-        "javascript"
+        "typescript"
       ]
     },
     "test": {
       "fileCount": 1,
-      "lines": 623,
+      "lines": 648,
       "languages": [
-        "javascript"
+        "typescript"
       ]
     }
   },
   "conventions": [
+    "TypeScript compiler config present",
     "Module style: ES Modules (`import`/`export`)",
     "Test layout: *.test.* (1 test file(s))"
   ],
@@ -245,13 +248,28 @@
       "path": "bin/agentic.mjs",
       "directory": "bin",
       "language": "javascript",
-      "bytes": 145,
+      "bytes": 144,
       "lines": 6,
       "isTest": false,
       "doc": "",
       "symbols": [],
       "imports": [
-        "../src/cli.mjs"
+        "../src/cli.ts"
+      ],
+      "usesEsm": true,
+      "usesCjs": false
+    },
+    {
+      "path": "bin/agentic.ts",
+      "directory": "bin",
+      "language": "typescript",
+      "bytes": 144,
+      "lines": 6,
+      "isTest": false,
+      "doc": "",
+      "symbols": [],
+      "imports": [
+        "../src/cli.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
@@ -273,8 +291,8 @@
       "path": "core/agents/roster.json",
       "directory": "core/agents",
       "language": "json",
-      "bytes": 6258,
-      "lines": 117,
+      "bytes": 7731,
+      "lines": 136,
       "isTest": false,
       "doc": "",
       "symbols": [],
@@ -286,8 +304,8 @@
       "path": "core/catalog/plugins.catalog.json",
       "directory": "core/catalog",
       "language": "json",
-      "bytes": 11197,
-      "lines": 279,
+      "bytes": 14030,
+      "lines": 345,
       "isTest": false,
       "doc": "",
       "symbols": [],
@@ -376,7 +394,7 @@
       "path": "install.ps1",
       "directory": ".",
       "language": "powershell",
-      "bytes": 3762,
+      "bytes": 3891,
       "lines": 92,
       "isTest": false,
       "doc": "Agentic Setup one-line installer for Windows PowerShell Usage:",
@@ -389,7 +407,7 @@
       "path": "install.sh",
       "directory": ".",
       "language": "shell",
-      "bytes": 2817,
+      "bytes": 2930,
       "lines": 76,
       "isTest": false,
       "doc": "",
@@ -415,8 +433,8 @@
       "path": "package.json",
       "directory": ".",
       "language": "json",
-      "bytes": 638,
-      "lines": 30,
+      "bytes": 777,
+      "lines": 36,
       "isTest": false,
       "doc": "",
       "symbols": [],
@@ -425,88 +443,95 @@
       "usesCjs": false
     },
     {
-      "path": "src/cli.mjs",
+      "path": "src/cli.ts",
       "directory": "src",
-      "language": "javascript",
-      "bytes": 33210,
-      "lines": 806,
+      "language": "typescript",
+      "bytes": 33278,
+      "lines": 813,
       "isTest": false,
       "doc": "",
       "symbols": [
         "TOOLKIT_ROOT",
+        "FlagValue",
+        "ParsedArgs",
         "parseArgs",
         "runCli"
       ],
       "imports": [
         "node:path",
         "node:url",
-        "./lib/agents.mjs",
-        "./lib/analyze.mjs",
-        "./lib/detect.mjs",
-        "./lib/doctor.mjs",
-        "./lib/init.mjs",
-        "./lib/install-global.mjs",
-        "./lib/memory.mjs",
-        "./lib/plugins.mjs"
+        "./lib/agents.ts",
+        "./lib/analyze.ts",
+        "./lib/detect.ts",
+        "./lib/doctor.ts",
+        "./lib/fs-utils.ts",
+        "./lib/init.ts",
+        "./lib/install-global.ts",
+        "./lib/memory.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/agents.mjs",
+      "path": "src/lib/agents.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 11757,
-      "lines": 331,
+      "language": "typescript",
+      "bytes": 14230,
+      "lines": 394,
       "isTest": false,
       "doc": "",
       "symbols": [
         "SUPPORTED_HARNESSES",
+        "CanonicalRosterFile",
+        "HarnessConfigSpec",
+        "HarnessModelsFile",
+        "AgentsManifest",
+        "ResolvedAgentRoster",
         "loadCanonicalRoster",
         "loadHarnessModels",
         "getAgentsManifestPath",
         "loadOrBuildAgentsManifest",
         "saveAgentsManifest",
-        "resolveAgentRoster",
-        "setAgentModelOverride",
-        "buildCompactAgentsTable",
-        "syncAgentDefinitions"
+        "resolveAgentRoster"
       ],
       "imports": [
         "node:path",
-        "./fs-utils.mjs"
+        "./fs-utils.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/analyze.mjs",
+      "path": "src/lib/analyze.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 15095,
-      "lines": 494,
+      "language": "typescript",
+      "bytes": 15855,
+      "lines": 504,
       "isTest": false,
       "doc": "",
       "symbols": [
         "getCodebaseContextPaths",
         "buildCodebaseSummaryMarkdown",
         "buildCompactArchitectureDigest",
+        "AnalyzeCodebaseResult",
         "analyzeCodebase"
       ],
       "imports": [
         "node:fs",
         "node:path",
-        "./fs-utils.mjs"
+        "./fs-utils.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": true
     },
     {
-      "path": "src/lib/detect.mjs",
+      "path": "src/lib/detect.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 6942,
-      "lines": 202,
+      "language": "typescript",
+      "bytes": 7317,
+      "lines": 221,
       "isTest": false,
       "doc": "",
       "symbols": [
@@ -515,37 +540,40 @@
       "imports": [
         "node:fs",
         "node:path",
-        "./fs-utils.mjs"
+        "./fs-utils.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/doctor.mjs",
+      "path": "src/lib/doctor.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 3462,
-      "lines": 105,
+      "language": "typescript",
+      "bytes": 3780,
+      "lines": 119,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "DoctorCheck",
+        "DoctorReport",
         "runDoctor"
       ],
       "imports": [
         "node:child_process",
         "node:path",
-        "./fs-utils.mjs",
-        "./memory.mjs"
+        "./fs-utils.ts",
+        "./memory.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/fs-utils.mjs",
+      "path": "src/lib/fs-utils.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 4037,
-      "lines": 148,
+      "language": "typescript",
+      "bytes": 4532,
+      "lines": 162,
       "isTest": false,
       "doc": "",
       "symbols": [
@@ -555,12 +583,12 @@
         "writeText",
         "writeJson",
         "appendJsonl",
+        "CopyDirOptions",
         "copyDirRecursive",
+        "ManagedBlockOptions",
         "upsertManagedBlock",
         "resolveHome",
-        "fileExists",
-        "toPosixPath",
-        "matchGlob"
+        "fileExists"
       ],
       "imports": [
         "node:fs",
@@ -571,192 +599,245 @@
       "usesCjs": false
     },
     {
-      "path": "src/lib/init.mjs",
+      "path": "src/lib/init.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 8639,
-      "lines": 263,
+      "language": "typescript",
+      "bytes": 10024,
+      "lines": 320,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "InitOptions",
+        "SingleInitResult",
+        "MultiRepoChildInitResult",
+        "MultiRepoInitResult",
+        "InitProjectResult",
         "initProject"
       ],
       "imports": [
         "node:path",
-        "./analyze.mjs",
-        "./detect.mjs",
-        "./fs-utils.mjs",
-        "./memory.mjs",
-        "./plugins.mjs",
-        "./pr.mjs",
-        "./sync.mjs",
-        "./workspace.mjs"
+        "./analyze.ts",
+        "./detect.ts",
+        "./fs-utils.ts",
+        "./memory.ts",
+        "./plugins.ts",
+        "./pr.ts",
+        "./sync.ts",
+        "./types.ts",
+        "./workspace.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/install-global.mjs",
+      "path": "src/lib/install-global.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 5969,
-      "lines": 160,
+      "language": "typescript",
+      "bytes": 6286,
+      "lines": 171,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "InstallGlobalResult",
         "installGlobal"
       ],
       "imports": [
         "node:os",
         "node:path",
-        "./agents.mjs",
-        "./fs-utils.mjs",
-        "./memory.mjs"
+        "./agents.ts",
+        "./fs-utils.ts",
+        "./memory.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/memory.mjs",
+      "path": "src/lib/memory.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 12818,
-      "lines": 382,
+      "language": "typescript",
+      "bytes": 14968,
+      "lines": 470,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "MemoryPaths",
         "getLocalMemoryPaths",
         "getGlobalMemoryPaths",
         "loadMemoryStore",
         "saveMemoryStore",
         "computeTextSimilarity",
         "findSimilarRules",
+        "AddRuleInput",
+        "AddRuleOptions",
+        "AddRuleResult",
         "addLearnedRule",
-        "reinforceRule",
-        "deprecateRule",
-        "queryRules",
-        "loadMergedRules",
-        "compileLearnedRulesMarkdown"
+        "reinforceRule"
       ],
       "imports": [
         "node:path",
-        "./fs-utils.mjs",
-        "./workspace.mjs"
+        "./fs-utils.ts",
+        "./types.ts",
+        "./workspace.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/plugins.mjs",
+      "path": "src/lib/plugins.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 11716,
-      "lines": 314,
+      "language": "typescript",
+      "bytes": 13881,
+      "lines": 421,
       "isTest": false,
       "doc": "",
       "symbols": [
         "loadPluginCatalog",
+        "RecommendContext",
+        "PluginRecommendation",
         "recommendPlugins",
+        "DiscoveryQuery",
+        "PluginDiscoveryPlan",
         "buildPluginDiscoveryPlan",
         "getProjectManifestPath",
         "loadOrBuildManifest",
         "saveProjectManifest",
-        "resolveEnabledPlugins",
-        "installExternalPluginPack"
+        "ResolvedPluginsResult",
+        "resolveEnabledPlugins"
       ],
       "imports": [
         "node:child_process",
         "node:fs",
         "node:path",
-        "./fs-utils.mjs",
-        "./detect.mjs"
+        "./fs-utils.ts",
+        "./detect.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/pr.mjs",
+      "path": "src/lib/pr.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 10892,
-      "lines": 348,
+      "language": "typescript",
+      "bytes": 14373,
+      "lines": 491,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "InlineReviewComment",
+        "ReviewSummaryItem",
+        "IssueCommentItem",
+        "PrMetadata",
+        "PrReviewDigest",
+        "PrReviewError",
+        "ReviewCandidate",
         "extractReviewCandidates",
         "buildPrHistoryReviewMarkdown",
-        "harvestPrHistory",
         "fetchPrReviewDigest",
-        "buildFixSummaryMarkdown",
-        "logPrFixEvent"
+        "HarvestPrHistoryResult",
+        "harvestPrHistory"
       ],
       "imports": [
         "node:child_process",
         "node:path",
-        "./fs-utils.mjs",
-        "./memory.mjs"
+        "./fs-utils.ts",
+        "./memory.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/review.mjs",
+      "path": "src/lib/review.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 11071,
-      "lines": 326,
+      "language": "typescript",
+      "bytes": 11464,
+      "lines": 355,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "PreCommitReviewReport",
         "runPreCommitReview"
       ],
       "imports": [
         "node:child_process",
         "node:fs",
         "node:path",
-        "./analyze.mjs",
-        "./fs-utils.mjs",
-        "./memory.mjs"
+        "./analyze.ts",
+        "./fs-utils.ts",
+        "./memory.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/sync.mjs",
+      "path": "src/lib/sync.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 13231,
-      "lines": 326,
+      "language": "typescript",
+      "bytes": 13700,
+      "lines": 362,
       "isTest": false,
       "doc": "",
       "symbols": [
+        "SyncProjectResult",
         "syncProject",
         "syncWorkspaceOrProject"
       ],
       "imports": [
         "node:path",
-        "./agents.mjs",
-        "./analyze.mjs",
-        "./fs-utils.mjs",
-        "./memory.mjs",
-        "./plugins.mjs",
-        "./workspace.mjs"
+        "./agents.ts",
+        "./analyze.ts",
+        "./fs-utils.ts",
+        "./memory.ts",
+        "./plugins.ts",
+        "./types.ts",
+        "./workspace.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "src/lib/workspace.mjs",
+      "path": "src/lib/types.ts",
       "directory": "src/lib",
-      "language": "javascript",
-      "bytes": 7377,
-      "lines": 212,
+      "language": "typescript",
+      "bytes": 4115,
+      "lines": 200,
+      "isTest": false,
+      "doc": "",
+      "symbols": [
+        "ProjectDetection",
+        "LearnedRule",
+        "MemoryStore",
+        "McpServerConfig",
+        "PluginInstallConfig",
+        "PluginCatalogEntry",
+        "PluginCatalog",
+        "ProjectManifest",
+        "CodeFileEntry",
+        "DirectorySummary",
+        "CodebaseIndex",
+        "WorkspaceRepoRef"
+      ],
+      "imports": [],
+      "usesEsm": true,
+      "usesCjs": false
+    },
+    {
+      "path": "src/lib/workspace.ts",
+      "directory": "src/lib",
+      "language": "typescript",
+      "bytes": 7957,
+      "lines": 243,
       "isTest": false,
       "doc": "",
       "symbols": [
         "getWorkspaceManifestPath",
+        "DetectTopologyOptions",
+        "WorkspaceTopology",
         "detectWorkspaceTopology",
         "findParentWorkspaceRoot",
+        "MultiRepoChildSummaryInput",
         "buildMultiRepoSummaryMarkdown",
         "buildCompactWorkspaceMap",
         "saveWorkspaceManifest",
@@ -765,17 +846,18 @@
       "imports": [
         "node:fs",
         "node:path",
-        "./fs-utils.mjs"
+        "./fs-utils.ts",
+        "./types.ts"
       ],
       "usesEsm": true,
       "usesCjs": false
     },
     {
-      "path": "test/agentic.test.mjs",
+      "path": "test/agentic.test.ts",
       "directory": "test",
-      "language": "javascript",
-      "bytes": 27769,
-      "lines": 623,
+      "language": "typescript",
+      "bytes": 29188,
+      "lines": 648,
       "isTest": true,
       "doc": "",
       "symbols": [
@@ -790,13 +872,26 @@
         "node:os",
         "node:path",
         "node:child_process",
-        "../src/cli.mjs",
-        "../src/lib/agents.mjs",
-        "../src/lib/analyze.mjs",
-        "../src/lib/review.mjs"
+        "../src/cli.ts",
+        "../src/lib/agents.ts",
+        "../src/lib/analyze.ts",
+        "../src/lib/detect.ts"
       ],
       "usesEsm": true,
       "usesCjs": true
+    },
+    {
+      "path": "tsconfig.json",
+      "directory": ".",
+      "language": "json",
+      "bytes": 585,
+      "lines": 23,
+      "isTest": false,
+      "doc": "",
+      "symbols": [],
+      "imports": [],
+      "usesEsm": false,
+      "usesCjs": false
     }
   ]
 }

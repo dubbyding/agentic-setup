@@ -91,7 +91,7 @@ curl.exe -fsSL https://raw.githubusercontent.com/dubbyding/agentic-setup/main/in
 What the one-line installer does automatically:
 1. Verifies `git` and `node >= 22.18` (for native TypeScript execution).
 2. Clones (or updates via `git pull --ff-only`) this repository into `~/.agentic-setup`.
-3. Installs an `agentic` CLI shim into `~/.local/bin` (and adds it to your User `PATH` on Windows).
+3. Installs an `agentic` CLI shim into `~/.local/bin` and **automatically adds it to your `PATH`** (updates `~/.zshrc`, `~/.bashrc`/`~/.bash_profile`, `~/.config/fish/config.fish`, or `~/.profile` on Unix; updates User `PATH` + current session on Windows).
 4. Runs `agentic install-global` to wire global skills, specialist agents, hooks, and rules for **Antigravity**, **Claude Code**, **Codex CLI**, **OpenClaw**, and **Hermes**.
 5. Runs `agentic doctor` to report environment health.
 
@@ -99,6 +99,7 @@ Optional installer environment variables:
 - `AGENTIC_TARGETS="antigravity,claude,codex"` — install only selected harnesses.
 - `AGENTIC_HOME=/custom/path` — custom install location (default `~/.agentic-setup`).
 - `AGENTIC_SKIP_GLOBAL=1` — install the `agentic` CLI without touching global `~/.claude` / `~/.gemini` / `~/.codex` / `~/.hermes` configs.
+- `AGENTIC_NO_MODIFY_PATH=1` — skip automatically modifying shell profile files / User `PATH`.
 
 ### Manual / Local Clone Setup
 

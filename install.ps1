@@ -5,12 +5,13 @@
 #   curl.exe -fsSL https://raw.githubusercontent.com/dubbyding/agentic-setup/main/install.ps1 | powershell -NoProfile -Command -
 #
 # Optional env vars:
-#   AGENTIC_REPO        Git repo URL (default: https://github.com/dubbyding/agentic-setup.git)
-#   AGENTIC_BRANCH      Git branch   (default: main)
-#   AGENTIC_HOME        Install dir  (default: $HOME\.agentic-setup)
-#   AGENTIC_BIN_DIR     Shim bin dir (default: $HOME\.local\bin)
-#   AGENTIC_TARGETS     Comma-separated harness targets (default: all)
-#   AGENTIC_SKIP_GLOBAL Set to "1" to skip `agentic install-global`
+#   AGENTIC_REPO           Git repo URL (default: https://github.com/dubbyding/agentic-setup.git)
+#   AGENTIC_BRANCH         Git branch   (default: main)
+#   AGENTIC_HOME           Install dir  (default: $HOME\.agentic-setup)
+#   AGENTIC_BIN_DIR        Shim bin dir (default: $HOME\.local\bin)
+#   AGENTIC_TARGETS        Comma-separated harness targets (default: all)
+#   AGENTIC_SKIP_GLOBAL    Set to "1" to skip `agentic install-global`
+#   AGENTIC_NO_MODIFY_PATH Set to "1" to skip modifying User PATH
 
 $ErrorActionPreference = "Stop"
 
@@ -20,6 +21,7 @@ $InstallDir = if ($env:AGENTIC_HOME) { $env:AGENTIC_HOME } else { Join-Path $HOM
 $BinDir = if ($env:AGENTIC_BIN_DIR) { $env:AGENTIC_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 $Targets = $env:AGENTIC_TARGETS
 $SkipGlobal = if ($env:AGENTIC_SKIP_GLOBAL) { $env:AGENTIC_SKIP_GLOBAL } else { "0" }
+$NoModifyPath = if ($env:AGENTIC_NO_MODIFY_PATH) { $env:AGENTIC_NO_MODIFY_PATH } else { "0" }
 
 function Write-Log($Message) {
   Write-Host "[agentic-setup] $Message"
@@ -59,15 +61,27 @@ $CmdShim = Join-Path $BinDir "agentic.cmd"
 
 Write-Log "Installed CLI shim at $CmdShim"
 
-# Add BinDir to User PATH if not already present
-$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if (-not $UserPath) { $UserPath = "" }
-$PathParts = $UserPath -split ";" | Where-Object { $_ -ne "" }
-if ($PathParts -notcontains $BinDir) {
-  $NextUserPath = if ($UserPath) { "$UserPath;$BinDir" } else { $BinDir }
-  [Environment]::SetEnvironmentVariable("Path", $NextUserPath, "User")
-  $env:Path = "$BinDir;$env:Path"
-  Write-Log "Added $BinDir to your User PATH (restart terminals if 'agentic' is not immediately recognized)."
+# Auto-add BinDir to User PATH (case-insensitive deduplication) and current PowerShell session
+if ($NoModifyPath -ne "1") {
+  $NormalizedBin = $BinDir.TrimEnd("\")
+  $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (-not $UserPath) { $UserPath = "" }
+  $PathParts = @($UserPath -split ";" | Where-Object { $_ -ne "" })
+  $AlreadyInUserPath = @($PathParts | Where-Object { $_.TrimEnd("\") -ieq $NormalizedBin }).Count -gt 0
+
+  if (-not $AlreadyInUserPath) {
+    $NextUserPath = if ($UserPath) { "$UserPath;$BinDir" } else { $BinDir }
+    [Environment]::SetEnvironmentVariable("Path", $NextUserPath, "User")
+    Write-Log "Added $BinDir to your User PATH."
+  } else {
+    Write-Log "$BinDir is already in your User PATH."
+  }
+
+  $SessionParts = @($env:Path -split ";" | Where-Object { $_ -ne "" })
+  $AlreadyInSession = @($SessionParts | Where-Object { $_.TrimEnd("\") -ieq $NormalizedBin }).Count -gt 0
+  if (-not $AlreadyInSession) {
+    $env:Path = "$BinDir;$env:Path"
+  }
 }
 
 if ($SkipGlobal -ne "1") {

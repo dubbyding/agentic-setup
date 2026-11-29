@@ -640,8 +640,15 @@ test("one-line curl installers exist, target the GitHub repo, and include global
   assert.ok(shContent.includes("https://github.com/dubbyding/agentic-setup.git"));
   assert.ok(shContent.includes("install-global"));
   assert.ok(shContent.includes("set -euo pipefail"));
+  assert.ok(shContent.includes("append_path_if_missing"));
+  assert.ok(shContent.includes("AGENTIC_NO_MODIFY_PATH"));
+  assert.ok(shContent.includes(".zshrc"));
+  assert.ok(shContent.includes(".bashrc"));
+  assert.ok(shContent.includes("fish_add_path"));
 
   assert.ok(ps1Content.includes("https://github.com/dubbyding/agentic-setup.git"));
   assert.ok(ps1Content.includes("install-global"));
   assert.ok(ps1Content.includes("agentic.cmd"));
+  assert.ok(ps1Content.includes("AGENTIC_NO_MODIFY_PATH"));
+  assert.ok(ps1Content.includes("SetEnvironmentVariable"));
 });

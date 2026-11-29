@@ -10,9 +10,12 @@
     "mode": "pr-gated",
     "triggerCommentPrefix": "/agent fix",
     "defaultSkills": [
-      "task-to-pr",
-      "pr-review-learn",
       "setup-project",
+      "agent-driven-dev",
+      "task-to-pr",
+      "pre-commit-review",
+      "security-audit",
+      "pr-review-learn",
       "memory-curator"
     ],
     "heartbeat": {

@@ -105,6 +105,7 @@ codex --profile codebase-scout "Map all auth middleware files and applicable lea
 codex --profile architect-planner "Design the OAuth refresh token rotation plan."
 codex --profile implementer "Implement the approved plan on branch agent/oauth-refresh."
 codex --profile verifier-tester "Run all tests and add regression tests for expired refresh tokens."
+codex --profile security-auditor "Run an OWASP and secrets security audit on the auth module."
 codex --profile pr-reviewer-learner "Run pre-commit-review on the current diff."
 ```
 

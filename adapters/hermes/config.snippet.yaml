@@ -2,9 +2,12 @@
 skills:
   # Installed automatically by `agentic install-global` into ~/.hermes/skills/
   enabled:
-    - task-to-pr
-    - pr-review-learn
     - setup-project
+    - agent-driven-dev
+    - task-to-pr
+    - pre-commit-review
+    - security-audit
+    - pr-review-learn
     - memory-curator
   config:
     task-to-pr:

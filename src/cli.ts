@@ -1,15 +1,12 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  loadHarnessModels,
-  resolveAgentRoster,
-  setAgentModelOverride
-} from "./lib/agents.mjs";
-import { analyzeCodebase } from "./lib/analyze.mjs";
-import { detectProjectStack } from "./lib/detect.mjs";
-import { runDoctor } from "./lib/doctor.mjs";
-import { initProject } from "./lib/init.mjs";
-import { installGlobal } from "./lib/install-global.mjs";
+import { loadHarnessModels, resolveAgentRoster, setAgentModelOverride } from "./lib/agents.ts";
+import { analyzeCodebase } from "./lib/analyze.ts";
+import { detectProjectStack } from "./lib/detect.ts";
+import { runDoctor } from "./lib/doctor.ts";
+import { writeText } from "./lib/fs-utils.ts";
+import { initProject } from "./lib/init.ts";
+import { installGlobal } from "./lib/install-global.ts";
 import {
   addLearnedRule,
   compileLearnedRulesMarkdown,
@@ -22,7 +19,7 @@ import {
   promoteRuleToGlobal,
   queryRules,
   reinforceRule
-} from "./lib/memory.mjs";
+} from "./lib/memory.ts";
 import {
   buildPluginDiscoveryPlan,
   installExternalPluginPack,
@@ -30,12 +27,11 @@ import {
   loadPluginCatalog,
   recommendPlugins,
   saveProjectManifest
-} from "./lib/plugins.mjs";
-import { buildFixSummaryMarkdown, fetchPrReviewDigest, harvestPrHistory, logPrFixEvent } from "./lib/pr.mjs";
-import { runPreCommitReview } from "./lib/review.mjs";
-import { syncProject, syncWorkspaceOrProject } from "./lib/sync.mjs";
-import { detectWorkspaceTopology } from "./lib/workspace.mjs";
-import { writeText } from "./lib/fs-utils.mjs";
+} from "./lib/plugins.ts";
+import { buildFixSummaryMarkdown, fetchPrReviewDigest, harvestPrHistory, logPrFixEvent } from "./lib/pr.ts";
+import { runPreCommitReview } from "./lib/review.ts";
+import { syncProject, syncWorkspaceOrProject } from "./lib/sync.ts";
+import { detectWorkspaceTopology } from "./lib/workspace.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const TOOLKIT_ROOT = path.resolve(__dirname, "..");
@@ -56,17 +52,24 @@ const BOOLEAN_FLAGS = new Set([
   "redetect"
 ]);
 
-export function parseArgs(argv) {
-  const positionals = [];
-  const flags = {};
+export type FlagValue = string | boolean | Array<string | boolean>;
+
+export interface ParsedArgs {
+  positionals: string[];
+  flags: Record<string, FlagValue>;
+}
+
+export function parseArgs(argv: string[]): ParsedArgs {
+  const positionals: string[] = [];
+  const flags: Record<string, FlagValue> = {};
   let i = 0;
 
   while (i < argv.length) {
     const token = argv[i];
     if (token.startsWith("--")) {
       const eqIdx = token.indexOf("=");
-      let key;
-      let val;
+      let key: string;
+      let val: string | boolean;
       if (eqIdx !== -1) {
         key = token.slice(2, eqIdx);
         val = token.slice(eqIdx + 1);
@@ -81,7 +84,8 @@ export function parseArgs(argv) {
         }
       }
       if (flags[key] !== undefined) {
-        flags[key] = Array.isArray(flags[key]) ? [...flags[key], val] : [flags[key], val];
+        const existing = flags[key];
+        flags[key] = Array.isArray(existing) ? [...existing, val] : [existing, val];
       } else {
         flags[key] = val;
       }
@@ -94,13 +98,25 @@ export function parseArgs(argv) {
   return { positionals, flags };
 }
 
-function asArray(val) {
+function asArray(val: FlagValue | undefined): string[] {
   if (val === undefined || val === false) return [];
-  if (Array.isArray(val)) return val.flatMap((v) => String(v).split(",")).map((s) => s.trim()).filter(Boolean);
-  return String(val).split(",").map((s) => s.trim()).filter(Boolean);
+  if (Array.isArray(val)) {
+    return val
+      .flatMap((v) => String(v).split(","))
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return String(val)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
-function output(data, asJson, formatter) {
+function asString(val: FlagValue | undefined, fallback = ""): string {
+  return typeof val === "string" ? val : fallback;
+}
+
+function output<T>(data: T, asJson: boolean, formatter: (d: T) => string): void {
   if (asJson) {
     process.stdout.write(JSON.stringify(data, null, 2) + "\n");
   } else {
@@ -108,7 +124,7 @@ function output(data, asJson, formatter) {
   }
 }
 
-function printHelp() {
+function printHelp(): void {
   const text = `
 Agentic Setup CLI — Cross-Agent Coding, Setup & PR-Gated Learning Loop
 Supports: Antigravity | Claude Code | OpenAI Codex | OpenClaw | Hermes
@@ -139,7 +155,7 @@ Commands:
   plugins discover [dir]     Build tailored plugin recommendations & marketplace/registry search queries
   plugins enable <id> [dir]  Enable a pack in .agentic/plugins.manifest.json and re-sync
   plugins disable <id> [dir] Disable a pack in .agentic/plugins.manifest.json and re-sync
-  plugins install <id> [dir] Install an external skill pack (superpowers, caveman, ui-ux-pro-max) or --enabled
+  plugins install <id> [dir] Install an external skill pack (superpowers, caveman, ui-ux-pro-max, trailofbits-security) or --enabled
 
   agents list [dir]          List specialist agents, responsibilities, and model mappings across all 5 harnesses
   agents models              Show supported capability tiers & default models per harness
@@ -184,7 +200,7 @@ Global Options:
   process.stdout.write(text.trimStart());
 }
 
-export async function runCli(argv) {
+export async function runCli(argv: string[]): Promise<number> {
   const { positionals, flags } = parseArgs(argv);
   const cmd = positionals[0];
   const asJson = Boolean(flags.json);
@@ -332,7 +348,7 @@ export async function runCli(argv) {
       const res = installGlobal(TOOLKIT_ROOT, {
         dryRun: Boolean(flags["dry-run"]),
         targets: targets.length ? targets : undefined,
-        homeDir: typeof flags.home === "string" ? flags.home : undefined
+        homeDir: asString(flags.home) || undefined
       });
       output(res, asJson, (r) => {
         const lines = [
@@ -392,7 +408,9 @@ export async function runCli(argv) {
         const detection = detectProjectStack(target);
         const recs = recommendPlugins(TOOLKIT_ROOT, detection);
         output(recs, asJson, (list) =>
-          list.map((r) => `- ${r.plugin.id} [${r.plugin.kind || "builtin-pack"}] (${r.reason}): ${r.plugin.description}`).join("\n")
+          list
+            .map((r) => `- ${r.plugin.id} [${r.plugin.kind || "builtin-pack"}] (${r.reason}): ${r.plugin.description}`)
+            .join("\n")
         );
         return 0;
       }
@@ -429,21 +447,19 @@ export async function runCli(argv) {
       if (sub === "install") {
         const targetOrId = positionals[2];
         const useEnabled = Boolean(flags.enabled) || targetOrId === "--enabled" || !targetOrId;
-        const dir = useEnabled ? (positionals[2] || process.cwd()) : (positionals[3] || process.cwd());
+        const dir = useEnabled ? positionals[2] || process.cwd() : positionals[3] || process.cwd();
         const dryRun = Boolean(flags["dry-run"]);
 
         const idsToInstall = useEnabled
           ? loadOrBuildManifest(dir, TOOLKIT_ROOT).enabledPlugins || []
           : [targetOrId];
 
-        const results = idsToInstall.map((id) =>
-          installExternalPluginPack(dir, TOOLKIT_ROOT, id, { dryRun })
-        );
+        const results = idsToInstall.map((id) => installExternalPluginPack(dir, TOOLKIT_ROOT, id, { dryRun }));
         output(results, asJson, (list) =>
           list
             .map((r) => {
               if (r.skipped) return `- ${r.pluginId}: skipped (${r.note})`;
-              if (r.dryRun) return `- [DRY RUN] ${r.pluginId} (${r.strategy}) -> ${r.targets.join(", ")}`;
+              if (r.dryRun) return `- [DRY RUN] ${r.pluginId} (${r.strategy}) -> ${(r.targets || []).join(", ")}`;
               if (r.ok) return `- ${r.pluginId}: installed via ${r.method}`;
               return `- ${r.pluginId}: FAILED (${r.error})`;
             })
@@ -487,13 +503,8 @@ export async function runCli(argv) {
         output(resolved, asJson, (r) => {
           const lines = ["Agent-Driven Development Roster:", ""];
           for (const a of r.agents) {
-            const codex =
-              typeof a.models.codex === "object"
-                ? `${a.models.codex.model} (${a.models.codex.reasoningEffort})`
-                : a.models.codex;
-            lines.push(
-              `- ${a.id} [${a.tier}, ${a.writeAccess ? "write" : "read-only"}] — ${a.role}`
-            );
+            const codex = `${a.models.codex.model} (${a.models.codex.reasoningEffort})`;
+            lines.push(`- ${a.id} [${a.tier}, ${a.writeAccess ? "write" : "read-only"}] — ${a.role}`);
             lines.push(
               `  antigravity=${a.models.antigravity} | claude=${a.models.claude} | codex=${codex} | openclaw=${a.models.openclaw} | hermes=${a.models.hermes}`
             );
@@ -533,7 +544,7 @@ export async function runCli(argv) {
           agentId,
           harness: String(flags.harness),
           model: String(flags.model),
-          reasoningEffort: typeof flags["reasoning-effort"] === "string" ? flags["reasoning-effort"] : undefined
+          reasoningEffort: asString(flags["reasoning-effort"]) || undefined
         });
         if (!res.ok) {
           process.stderr.write(`Error: ${res.error}\n`);
@@ -553,18 +564,15 @@ export async function runCli(argv) {
     case "memory": {
       const sub = positionals[1] || "list";
       const isGlobal = Boolean(flags.global);
-      const target = positionals[2] && !["reinforce", "deprecate", "promote"].includes(sub)
-        ? positionals[2]
-        : process.cwd();
+      const target =
+        positionals[2] && !["reinforce", "deprecate", "promote"].includes(sub) ? positionals[2] : process.cwd();
 
       if (sub === "list") {
         const merged = loadMergedRules(target, TOOLKIT_ROOT);
         const rules = isGlobal ? merged.globalRules : merged.allActive;
         output(rules, asJson, (list) => {
           if (list.length === 0) return "No active learned rules found.";
-          return list
-            .map((r) => `- ${r.id} [${r.origin}/${r.category}] ${r.title}: ${r.rule}`)
-            .join("\n");
+          return list.map((r) => `- ${r.id} [${r.origin}/${r.category}] ${r.title}: ${r.rule}`).join("\n");
         });
         return 0;
       }
@@ -574,8 +582,8 @@ export async function runCli(argv) {
         const matches = queryRules(merged.allActive, {
           paths: asArray(flags.paths),
           tags: asArray(flags.tags),
-          category: typeof flags.category === "string" ? flags.category : "",
-          query: typeof flags.query === "string" ? flags.query : ""
+          category: asString(flags.category),
+          query: asString(flags.query)
         });
         output(matches, asJson, (list) => {
           if (list.length === 0) return "No matching learned rules found.";
@@ -587,7 +595,9 @@ export async function runCli(argv) {
       }
 
       if (sub === "add") {
-        if (!flags.title || !flags.rule) {
+        const title = asString(flags.title);
+        const rule = asString(flags.rule);
+        if (!title || !rule) {
           process.stderr.write("Error: memory add requires --title and --rule.\n");
           return 1;
         }
@@ -598,16 +608,16 @@ export async function runCli(argv) {
           paths.rulesFile,
           paths.reviewLogFile,
           {
-            title: flags.title,
-            rule: flags.rule,
-            category: typeof flags.category === "string" ? flags.category : "general",
+            title,
+            rule,
+            category: asString(flags.category, "general"),
             scope: asArray(flags.scope),
             tags: asArray(flags.tags),
-            rationale: typeof flags.rationale === "string" ? flags.rationale : "",
-            badExample: typeof flags["bad-example"] === "string" ? flags["bad-example"] : "",
-            goodExample: typeof flags["good-example"] === "string" ? flags["good-example"] : "",
-            sourcePr: typeof flags["source-pr"] === "string" ? flags["source-pr"] : "manual",
-            sourceUrl: typeof flags["source-url"] === "string" ? flags["source-url"] : ""
+            rationale: asString(flags.rationale),
+            badExample: asString(flags["bad-example"]),
+            goodExample: asString(flags["good-example"]),
+            sourcePr: asString(flags["source-pr"], "manual"),
+            sourceUrl: asString(flags["source-url"])
           },
           {
             scopeKind,
@@ -639,10 +649,11 @@ export async function runCli(argv) {
           process.stderr.write("Error: memory reinforce requires <rule-id>.\n");
           return 1;
         }
-        const paths = ruleId.toUpperCase().startsWith("GR-") || isGlobal
-          ? getGlobalMemoryPaths(TOOLKIT_ROOT)
-          : getLocalMemoryPaths(dir);
-        const updated = reinforceRule(paths.rulesFile, paths.reviewLogFile, ruleId, flags.pr || "");
+        const paths =
+          ruleId.toUpperCase().startsWith("GR-") || isGlobal
+            ? getGlobalMemoryPaths(TOOLKIT_ROOT)
+            : getLocalMemoryPaths(dir);
+        const updated = reinforceRule(paths.rulesFile, paths.reviewLogFile, ruleId, asString(flags.pr));
         if (!updated) {
           process.stderr.write(`Rule ${ruleId} not found.\n`);
           return 1;
@@ -658,15 +669,11 @@ export async function runCli(argv) {
           process.stderr.write("Error: memory deprecate requires <rule-id>.\n");
           return 1;
         }
-        const paths = ruleId.toUpperCase().startsWith("GR-") || isGlobal
-          ? getGlobalMemoryPaths(TOOLKIT_ROOT)
-          : getLocalMemoryPaths(dir);
-        const updated = deprecateRule(
-          paths.rulesFile,
-          paths.reviewLogFile,
-          ruleId,
-          typeof flags.reason === "string" ? flags.reason : ""
-        );
+        const paths =
+          ruleId.toUpperCase().startsWith("GR-") || isGlobal
+            ? getGlobalMemoryPaths(TOOLKIT_ROOT)
+            : getLocalMemoryPaths(dir);
+        const updated = deprecateRule(paths.rulesFile, paths.reviewLogFile, ruleId, asString(flags.reason));
         if (!updated) {
           process.stderr.write(`Rule ${ruleId} not found.\n`);
           return 1;
@@ -684,7 +691,7 @@ export async function runCli(argv) {
         }
         const res = promoteRuleToGlobal(dir, TOOLKIT_ROOT, ruleId);
         output(res, asJson, (r) =>
-          r.promoted
+          r.promoted && r.rule
             ? `Promoted ${ruleId} -> global rule ${r.rule.id}: ${r.rule.title}`
             : `Could not promote ${ruleId}: ${r.error || `duplicate of ${r.duplicateOf?.id}`}`
         );
@@ -747,7 +754,7 @@ export async function runCli(argv) {
         const dir = positionals[2] || process.cwd();
         const res = harvestPrHistory(dir, {
           limit: flags.limit ? Number(flags.limit) : 25,
-          state: typeof flags.state === "string" ? flags.state : "all",
+          state: asString(flags.state, "all"),
           dryRun: Boolean(flags["dry-run"])
         });
         output(res, asJson, (r) => {

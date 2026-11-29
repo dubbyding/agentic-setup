@@ -1,29 +1,92 @@
 import path from "node:path";
-import { analyzeCodebase } from "./analyze.mjs";
-import { detectProjectStack } from "./detect.mjs";
-import { ensureDir, fileExists, writeJson, writeText } from "./fs-utils.mjs";
-import { getLocalMemoryPaths, loadMemoryStore, saveMemoryStore } from "./memory.mjs";
+import { analyzeCodebase } from "./analyze.ts";
+import { detectProjectStack } from "./detect.ts";
+import { ensureDir, fileExists, writeJson, writeText } from "./fs-utils.ts";
+import { getLocalMemoryPaths, loadMemoryStore, saveMemoryStore } from "./memory.ts";
 import {
   buildPluginDiscoveryPlan,
   loadOrBuildManifest,
   recommendPlugins,
   saveProjectManifest
-} from "./plugins.mjs";
-import { harvestPrHistory } from "./pr.mjs";
-import { syncProject } from "./sync.mjs";
+} from "./plugins.ts";
+import type { PluginDiscoveryPlan } from "./plugins.ts";
+import { harvestPrHistory } from "./pr.ts";
+import { syncProject } from "./sync.ts";
+import type { SyncProjectResult } from "./sync.ts";
+import type { ProjectDetection, ProjectManifest, WorkspaceManifest } from "./types.ts";
 import {
   detectWorkspaceTopology,
   saveWorkspaceManifest,
   writeMultiRepoSummary
-} from "./workspace.mjs";
+} from "./workspace.ts";
 
-function initSingleRepo(root, toolkitRoot, options = {}) {
+export interface InitOptions {
+  dryRun?: boolean;
+  force?: boolean;
+  multiRepo?: boolean;
+  repos?: string[];
+  redetect?: boolean;
+  withCaveman?: boolean;
+  skipAnalyze?: boolean;
+  skipPrs?: boolean;
+  prLimit?: number;
+}
+
+export interface SingleInitResult {
+  mode: "single";
+  root: string;
+  dryRun: boolean;
+  detection: ProjectDetection;
+  recommendations: Array<{ id: string; name: string; kind: string; reason: string }>;
+  discoveryPlan: PluginDiscoveryPlan;
+  manifest: ProjectManifest;
+  analysisResult: {
+    fileCount: number;
+    totalLines: number;
+    testFileCount: number;
+    summaryFile: string;
+  } | null;
+  prHarvestResult: {
+    ok: boolean;
+    skipped: boolean;
+    prsInspected: number;
+    candidateCount: number;
+    reviewDocFile: string | null;
+    error: string | null;
+  };
+  syncResult: SyncProjectResult;
+}
+
+export interface MultiRepoChildInitResult extends SingleInitResult {
+  name: string;
+  relPath: string;
+  absPath: string;
+}
+
+export interface MultiRepoInitResult {
+  mode: "multi-repo";
+  root: string;
+  workspaceName: string;
+  dryRun: boolean;
+  detection: Pick<ProjectDetection, "projectName" | "stacks" | "frameworks" | "tools" | "verificationCommands">;
+  manifest: ProjectManifest;
+  workspaceManifest: WorkspaceManifest;
+  recommendations: Array<{ id: string; name: string; kind: string; reason: string }>;
+  discoveryPlan: PluginDiscoveryPlan;
+  workspaceSummaryFile: string;
+  repoCount: number;
+  repos: MultiRepoChildInitResult[];
+  syncResult: SyncProjectResult;
+}
+
+export type InitProjectResult = SingleInitResult | MultiRepoInitResult;
+
+function initSingleRepo(root: string, toolkitRoot: string, options: InitOptions = {}): SingleInitResult {
   const dryRun = Boolean(options.dryRun);
   const skipAnalyze = Boolean(options.skipAnalyze);
   const skipPrs = Boolean(options.skipPrs);
   const prLimit = Number(options.prLimit || 25);
 
-  // 1. Inspect every code file first so file counts & conventions feed recommendations
   const analysisResult = skipAnalyze ? null : analyzeCodebase(root, { dryRun });
 
   const detection = detectProjectStack(root);
@@ -72,12 +135,10 @@ function initSingleRepo(root, toolkitRoot, options = {}) {
     }
   }
 
-  // 2. Harvest historical PRs & review feedback for initial learning
   const prHarvestResult = skipPrs
-    ? { ok: false, skipped: true, reason: "Skipped via --skip-prs", prsInspected: 0, candidates: [] }
+    ? { ok: false, skipped: true, error: "Skipped via --skip-prs", prsInspected: 0, candidates: [] }
     : harvestPrHistory(root, { limit: prLimit, dryRun });
 
-  // 3. Sync AGENTS.md, CLAUDE.md, skills, hooks, plugins
   const syncResult = syncProject(root, toolkitRoot, {
     dryRun,
     force: Boolean(options.force)
@@ -110,13 +171,13 @@ function initSingleRepo(root, toolkitRoot, options = {}) {
       prsInspected: prHarvestResult.prsInspected || 0,
       candidateCount: prHarvestResult.candidates?.length || 0,
       reviewDocFile: prHarvestResult.reviewDocFile || null,
-      error: prHarvestResult.error || prHarvestResult.reason || null
+      error: prHarvestResult.error || null
     },
     syncResult
   };
 }
 
-export function initProject(targetDir, toolkitRoot, options = {}) {
+export function initProject(targetDir: string, toolkitRoot: string, options: InitOptions = {}): InitProjectResult {
   const root = path.resolve(targetDir);
   const dryRun = Boolean(options.dryRun);
 
@@ -130,11 +191,9 @@ export function initProject(targetDir, toolkitRoot, options = {}) {
     return initSingleRepo(root, toolkitRoot, options);
   }
 
-  // Multi-Repo Workspace Mode
   const workspaceName = path.basename(root);
 
-  // Pre-create workspace manifest + shared workspace memory so child repos detect parent workspace immediately
-  const initialWorkspaceManifest = {
+  const initialWorkspaceManifest: WorkspaceManifest = {
     version: "1.0.0",
     mode: "multi-repo",
     workspaceName,
@@ -159,8 +218,7 @@ export function initProject(targetDir, toolkitRoot, options = {}) {
     }
   }
 
-  // Initialize every child repo independently (stack, packs, full codebase summary, past PR harvest)
-  const repoResults = [];
+  const repoResults: MultiRepoChildInitResult[] = [];
   for (const repo of topology.repos) {
     const childRes = initSingleRepo(repo.absPath, toolkitRoot, options);
     repoResults.push({
@@ -171,7 +229,6 @@ export function initProject(targetDir, toolkitRoot, options = {}) {
     });
   }
 
-  // Aggregate stacks, verification commands, plugins & discovery plan at workspace root
   const combinedStacks = [...new Set(repoResults.flatMap((r) => r.detection.stacks))];
   const combinedFrameworks = [...new Set(repoResults.flatMap((r) => r.detection.frameworks))];
   const combinedTools = [...new Set(repoResults.flatMap((r) => r.detection.tools))];
@@ -182,7 +239,7 @@ export function initProject(targetDir, toolkitRoot, options = {}) {
     stacks: combinedStacks,
     frameworks: combinedFrameworks,
     tools: combinedTools,
-    verificationCommands: []
+    verificationCommands: [] as string[]
   };
 
   const wsRecs = recommendPlugins(toolkitRoot, combinedDetection, {
@@ -202,7 +259,7 @@ export function initProject(targetDir, toolkitRoot, options = {}) {
   for (const rec of wsRecs) wsEnabled.add(rec.plugin.id);
   wsManifest.enabledPlugins = [...wsEnabled];
 
-  const finalWorkspaceManifest = {
+  const finalWorkspaceManifest: WorkspaceManifest = {
     version: "1.0.0",
     mode: "multi-repo",
     workspaceName,

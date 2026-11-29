@@ -6,12 +6,20 @@ import {
   readJson,
   writeJson,
   writeText
-} from "./fs-utils.mjs";
-import { findParentWorkspaceRoot } from "./workspace.mjs";
+} from "./fs-utils.ts";
+import type { LearnedRule, MemoryStore } from "./types.ts";
+import { findParentWorkspaceRoot } from "./workspace.ts";
 
 const DEFAULT_MEMORY_BUDGET_BYTES = 14000;
 
-export function getLocalMemoryPaths(targetDir) {
+export interface MemoryPaths {
+  memDir: string;
+  rulesFile: string;
+  reviewLogFile: string;
+  compiledFile: string;
+}
+
+export function getLocalMemoryPaths(targetDir: string): MemoryPaths {
   const memDir = path.join(path.resolve(targetDir), ".agentic", "memory");
   return {
     memDir,
@@ -21,7 +29,7 @@ export function getLocalMemoryPaths(targetDir) {
   };
 }
 
-export function getGlobalMemoryPaths(toolkitRoot) {
+export function getGlobalMemoryPaths(toolkitRoot: string): MemoryPaths {
   const memDir = path.join(path.resolve(toolkitRoot), "memory");
   return {
     memDir,
@@ -31,8 +39,8 @@ export function getGlobalMemoryPaths(toolkitRoot) {
   };
 }
 
-export function loadMemoryStore(rulesFile, scopeKind = "local") {
-  const existing = readJson(rulesFile, null);
+export function loadMemoryStore(rulesFile: string, scopeKind = "local"): MemoryStore {
+  const existing = readJson<MemoryStore | null>(rulesFile, null);
   if (existing && Array.isArray(existing.rules)) {
     return existing;
   }
@@ -44,13 +52,13 @@ export function loadMemoryStore(rulesFile, scopeKind = "local") {
   };
 }
 
-export function saveMemoryStore(rulesFile, store) {
+export function saveMemoryStore(rulesFile: string, store: MemoryStore): MemoryStore {
   store.updatedAt = new Date().toISOString();
   writeJson(rulesFile, store);
   return store;
 }
 
-function nextRuleId(rules, prefix) {
+function nextRuleId(rules: LearnedRule[], prefix: string): string {
   let maxNum = 0;
   for (const r of rules) {
     const match = String(r.id || "").match(new RegExp(`^${prefix}-(\\d+)$`));
@@ -61,7 +69,7 @@ function nextRuleId(rules, prefix) {
   return `${prefix}-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
-function tokenize(text) {
+function tokenize(text: string): Set<string> {
   return new Set(
     String(text || "")
       .toLowerCase()
@@ -71,7 +79,7 @@ function tokenize(text) {
   );
 }
 
-export function computeTextSimilarity(a, b) {
+export function computeTextSimilarity(a: string, b: string): number {
   const setA = tokenize(a);
   const setB = tokenize(b);
   if (setA.size === 0 || setB.size === 0) return 0;
@@ -82,7 +90,11 @@ export function computeTextSimilarity(a, b) {
   return intersection / Math.max(setA.size, setB.size);
 }
 
-export function findSimilarRules(rules, candidateText, threshold = 0.55) {
+export function findSimilarRules(
+  rules: LearnedRule[],
+  candidateText: string,
+  threshold = 0.55
+): Array<{ rule: LearnedRule; score: number }> {
   return rules
     .filter((r) => r.status !== "deprecated")
     .map((r) => ({
@@ -93,7 +105,46 @@ export function findSimilarRules(rules, candidateText, threshold = 0.55) {
     .sort((a, b) => b.score - a.score);
 }
 
-export function addLearnedRule(rulesFile, reviewLogFile, input, options = {}) {
+export interface AddRuleInput {
+  title?: string;
+  category?: string;
+  scope?: string[];
+  tags?: string[];
+  rule?: string;
+  rationale?: string;
+  badExample?: string;
+  goodExample?: string;
+  sourcePr?: string;
+  sourceUrl?: string;
+  status?: "active" | "proposed" | "deprecated";
+  timesApplied?: number;
+}
+
+export interface AddRuleOptions {
+  scopeKind?: "local" | "workspace" | "global";
+  force?: boolean;
+}
+
+export type AddRuleResult =
+  | {
+      added: false;
+      duplicateOf: LearnedRule;
+      similarity: number;
+      store: MemoryStore;
+    }
+  | {
+      added: true;
+      rule: LearnedRule;
+      similarWarnings: Array<{ id: string; title: string; score: number }>;
+      store: MemoryStore;
+    };
+
+export function addLearnedRule(
+  rulesFile: string,
+  reviewLogFile: string,
+  input: AddRuleInput,
+  options: AddRuleOptions = {}
+): AddRuleResult {
   const scopeKind = options.scopeKind || "local";
   const prefix = scopeKind === "global" ? "GR" : scopeKind === "workspace" ? "WR" : "LR";
   const store = loadMemoryStore(rulesFile, scopeKind);
@@ -111,7 +162,7 @@ export function addLearnedRule(rulesFile, reviewLogFile, input, options = {}) {
   }
 
   const now = new Date().toISOString();
-  const newRule = {
+  const newRule: LearnedRule = {
     id: nextRuleId(store.rules, prefix),
     title: String(input.title || "Untitled Rule").trim(),
     category: String(input.category || "general").trim().toLowerCase(),
@@ -152,7 +203,12 @@ export function addLearnedRule(rulesFile, reviewLogFile, input, options = {}) {
   };
 }
 
-export function reinforceRule(rulesFile, reviewLogFile, ruleId, prRef = "") {
+export function reinforceRule(
+  rulesFile: string,
+  reviewLogFile: string,
+  ruleId: string,
+  prRef = ""
+): LearnedRule | null {
   const store = loadMemoryStore(rulesFile);
   const found = store.rules.find((r) => r.id.toLowerCase() === String(ruleId).toLowerCase());
   if (!found) return null;
@@ -171,7 +227,12 @@ export function reinforceRule(rulesFile, reviewLogFile, ruleId, prRef = "") {
   return found;
 }
 
-export function deprecateRule(rulesFile, reviewLogFile, ruleId, reason = "") {
+export function deprecateRule(
+  rulesFile: string,
+  reviewLogFile: string,
+  ruleId: string,
+  reason = ""
+): LearnedRule | null {
   const store = loadMemoryStore(rulesFile);
   const found = store.rules.find((r) => r.id.toLowerCase() === String(ruleId).toLowerCase());
   if (!found) return null;
@@ -190,7 +251,15 @@ export function deprecateRule(rulesFile, reviewLogFile, ruleId, reason = "") {
   return found;
 }
 
-export function queryRules(allRules, filters = {}) {
+export interface QueryRulesFilter {
+  paths?: string[];
+  tags?: string[];
+  category?: string;
+  query?: string;
+  includeDeprecated?: boolean;
+}
+
+export function queryRules(allRules: LearnedRule[], filters: QueryRulesFilter = {}): LearnedRule[] {
   const { paths = [], tags = [], category = "", query = "", includeDeprecated = false } = filters;
   const normTags = tags.map((t) => t.toLowerCase().trim()).filter(Boolean);
   const normCategory = category.toLowerCase().trim();
@@ -217,7 +286,15 @@ export function queryRules(allRules, filters = {}) {
   });
 }
 
-export function loadMergedRules(targetDir, toolkitRoot) {
+export interface MergedRulesResult {
+  parentWorkspaceRoot: string | null;
+  globalRules: LearnedRule[];
+  workspaceRules: LearnedRule[];
+  localRules: LearnedRule[];
+  allActive: LearnedRule[];
+}
+
+export function loadMergedRules(targetDir: string, toolkitRoot: string): MergedRulesResult {
   const resolvedTarget = path.resolve(targetDir);
   const globalPaths = getGlobalMemoryPaths(toolkitRoot);
   const localPaths = getLocalMemoryPaths(resolvedTarget);
@@ -225,25 +302,25 @@ export function loadMergedRules(targetDir, toolkitRoot) {
 
   const globalStore = fileExists(globalPaths.rulesFile)
     ? loadMemoryStore(globalPaths.rulesFile, "global")
-    : { rules: [] };
+    : { rules: [] as LearnedRule[] };
   const workspaceStore =
     parentWorkspaceRoot &&
     path.resolve(parentWorkspaceRoot) !== resolvedTarget &&
     fileExists(getLocalMemoryPaths(parentWorkspaceRoot).rulesFile)
       ? loadMemoryStore(getLocalMemoryPaths(parentWorkspaceRoot).rulesFile, "workspace")
-      : { rules: [] };
+      : { rules: [] as LearnedRule[] };
   const localStore =
     resolvedTarget !== path.resolve(toolkitRoot) && fileExists(localPaths.rulesFile)
       ? loadMemoryStore(localPaths.rulesFile, "local")
-      : { rules: [] };
+      : { rules: [] as LearnedRule[] };
 
-  const globalActive = globalStore.rules
+  const globalActive: LearnedRule[] = globalStore.rules
     .filter((r) => r.status !== "deprecated")
     .map((r) => ({ ...r, origin: "global" }));
-  const workspaceActive = workspaceStore.rules
+  const workspaceActive: LearnedRule[] = workspaceStore.rules
     .filter((r) => r.status !== "deprecated")
     .map((r) => ({ ...r, origin: "workspace" }));
-  const localActive = localStore.rules
+  const localActive: LearnedRule[] = localStore.rules
     .filter((r) => r.status !== "deprecated")
     .map((r) => ({ ...r, origin: "local" }));
 
@@ -256,11 +333,10 @@ export function loadMergedRules(targetDir, toolkitRoot) {
   };
 }
 
-/**
- * Compiles active learned rules into a compact, budget-safe Markdown reference.
- * Respects context size limits so AGENTS.md / CLAUDE.md stay well under 24KB.
- */
-export function compileLearnedRulesMarkdown(rules, options = {}) {
+export function compileLearnedRulesMarkdown(
+  rules: LearnedRule[],
+  options: { maxBytes?: number; heading?: string } = {}
+): string {
   const maxBytes = options.maxBytes || DEFAULT_MEMORY_BUDGET_BYTES;
   const heading = options.heading || "## Learned Rules (From Past PR Reviews)";
 
@@ -269,12 +345,11 @@ export function compileLearnedRulesMarkdown(rules, options = {}) {
     return `${heading}\n\n_No learned rules recorded yet. Rules extracted from PR reviews will appear here after \`agentic sync\`._\n`;
   }
 
-  // Group by category; local rules appear before global rules inside each category
-  const byCategory = new Map();
+  const byCategory = new Map<string, LearnedRule[]>();
   for (const r of active) {
     const cat = r.category || "general";
     if (!byCategory.has(cat)) byCategory.set(cat, []);
-    byCategory.get(cat).push(r);
+    byCategory.get(cat)!.push(r);
   }
 
   const lines = [
@@ -285,12 +360,12 @@ export function compileLearnedRulesMarkdown(rules, options = {}) {
   ];
 
   let byteCount = Buffer.byteLength(lines.join("\n"), "utf8");
-  const overflow = [];
+  const overflow: LearnedRule[] = [];
 
   for (const [category, catRules] of [...byCategory.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const catHeader = `### ${category.toUpperCase()}\n`;
     const headerBytes = Buffer.byteLength(catHeader, "utf8");
-    const renderedCatLines = [];
+    const renderedCatLines: string[] = [];
 
     for (const r of catRules) {
       const scopeTag =
@@ -330,7 +405,11 @@ export function compileLearnedRulesMarkdown(rules, options = {}) {
   return lines.join("\n").trimEnd() + "\n";
 }
 
-export function promoteRuleToGlobal(targetDir, toolkitRoot, ruleId) {
+export function promoteRuleToGlobal(
+  targetDir: string,
+  toolkitRoot: string,
+  ruleId: string
+): { promoted: boolean; error?: string; rule?: LearnedRule; duplicateOf?: LearnedRule } {
   const localPaths = getLocalMemoryPaths(targetDir);
   const globalPaths = getGlobalMemoryPaths(toolkitRoot);
   const localStore = loadMemoryStore(localPaths.rulesFile, "local");
@@ -357,15 +436,24 @@ export function promoteRuleToGlobal(targetDir, toolkitRoot, ruleId) {
         heading: "# Global Learned Rules"
       })
     );
+    return { promoted: true, rule: res.rule };
   }
 
-  return { promoted: res.added, ...res };
+  return { promoted: false, duplicateOf: res.duplicateOf };
 }
 
-export function getMemoryStats(rules) {
+export interface MemoryStats {
+  total: number;
+  active: number;
+  deprecated: number;
+  totalApplications: number;
+  byCategory: Record<string, number>;
+}
+
+export function getMemoryStats(rules: LearnedRule[]): MemoryStats {
   const active = rules.filter((r) => r.status !== "deprecated");
   const deprecated = rules.filter((r) => r.status === "deprecated");
-  const byCategory = {};
+  const byCategory: Record<string, number> = {};
   let totalApplications = 0;
   for (const r of active) {
     byCategory[r.category] = (byCategory[r.category] || 0) + 1;

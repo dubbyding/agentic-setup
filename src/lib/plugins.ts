@@ -1,17 +1,39 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { copyDirRecursive, ensureDir, fileExists, readJson, writeJson } from "./fs-utils.mjs";
-import { detectProjectStack } from "./detect.mjs";
+import { copyDirRecursive, ensureDir, fileExists, readJson, writeJson } from "./fs-utils.ts";
+import { detectProjectStack } from "./detect.ts";
+import type {
+  McpServerConfig,
+  PluginCatalog,
+  PluginCatalogEntry,
+  PluginInstallConfig,
+  ProjectDetection,
+  ProjectManifest
+} from "./types.ts";
 
-export function loadPluginCatalog(toolkitRoot) {
+export function loadPluginCatalog(toolkitRoot: string): PluginCatalog {
   const catalogPath = path.join(toolkitRoot, "core", "catalog", "plugins.catalog.json");
-  return readJson(catalogPath, { version: "1.1.0", plugins: [] });
+  return readJson<PluginCatalog>(catalogPath, { version: "1.2.0", plugins: [] });
 }
 
-export function recommendPlugins(toolkitRoot, detection, context = {}) {
+export interface RecommendContext {
+  isMultiRepo?: boolean;
+  fileCount?: number;
+}
+
+export interface PluginRecommendation {
+  plugin: PluginCatalogEntry;
+  reason: string;
+}
+
+export function recommendPlugins(
+  toolkitRoot: string,
+  detection: Pick<ProjectDetection, "stacks" | "frameworks" | "tools">,
+  context: RecommendContext = {}
+): PluginRecommendation[] {
   const catalog = loadPluginCatalog(toolkitRoot);
-  const recommended = [];
+  const recommended: PluginRecommendation[] = [];
   const isMultiRepo = Boolean(context.isMultiRepo);
   const fileCount = Number(context.fileCount || 0);
 
@@ -46,20 +68,46 @@ export function recommendPlugins(toolkitRoot, detection, context = {}) {
   return recommended;
 }
 
-/**
- * Generates targeted marketplace/registry discovery queries tailored to a single repo
- * or a multi-repo collection so the agent can search for extra ideal plugins/MCPs
- * during the initial project setup step.
- */
-export function buildPluginDiscoveryPlan(targetDir, toolkitRoot, options = {}) {
-  const root = path.resolve(targetDir);
-  const repoDetections = Array.isArray(options.repoDetections) && options.repoDetections.length > 0
-    ? options.repoDetections
-    : [detectProjectStack(root)];
+export interface DiscoveryQuery {
+  topic: string;
+  keywords: string[];
+  why: string;
+}
 
-  const allStacks = new Set();
-  const allFrameworks = new Set();
-  const allTools = new Set();
+export interface PluginDiscoveryPlan {
+  root: string;
+  isMultiRepo: boolean;
+  detected: {
+    projectName: string;
+    stacks: string[];
+    frameworks: string[];
+    tools: string[];
+  };
+  catalogRecommendations: Array<{
+    id: string;
+    name: string;
+    kind: string;
+    reason: string;
+    repository: string | null;
+    install: PluginInstallConfig | null;
+  }>;
+  dynamicSearchQueries: DiscoveryQuery[];
+}
+
+export function buildPluginDiscoveryPlan(
+  targetDir: string,
+  toolkitRoot: string,
+  options: { repoDetections?: ProjectDetection[]; isMultiRepo?: boolean; fileCount?: number } = {}
+): PluginDiscoveryPlan {
+  const root = path.resolve(targetDir);
+  const repoDetections =
+    Array.isArray(options.repoDetections) && options.repoDetections.length > 0
+      ? options.repoDetections
+      : [detectProjectStack(root)];
+
+  const allStacks = new Set<string>();
+  const allFrameworks = new Set<string>();
+  const allTools = new Set<string>();
   for (const d of repoDetections) {
     for (const s of d.stacks || []) allStacks.add(s);
     for (const f of d.frameworks || []) allFrameworks.add(f);
@@ -78,28 +126,56 @@ export function buildPluginDiscoveryPlan(targetDir, toolkitRoot, options = {}) {
     fileCount: Number(options.fileCount || 0)
   });
 
-  const searchQueries = [];
-  const addQuery = (topic, keywords, why) => {
+  const searchQueries: DiscoveryQuery[] = [];
+  const addQuery = (topic: string, keywords: string[], why: string): void => {
     searchQueries.push({ topic, keywords, why });
   };
 
-  if (allFrameworks.has("frontend-ui") || allFrameworks.has("react") || allFrameworks.has("nextjs") || allFrameworks.has("vue") || allFrameworks.has("svelte")) {
-    addQuery("frontend-design-qa", ["figma", "chrome devtools", "playwright"], "UI design handoff, browser debugging, and E2E QA");
+  if (
+    allFrameworks.has("frontend-ui") ||
+    allFrameworks.has("react") ||
+    allFrameworks.has("nextjs") ||
+    allFrameworks.has("vue") ||
+    allFrameworks.has("svelte")
+  ) {
+    addQuery(
+      "frontend-design-qa",
+      ["figma", "chrome devtools", "playwright"],
+      "UI design handoff, browser debugging, and E2E QA"
+    );
   }
   if (allTools.has("database-orm") || allTools.has("supabase")) {
     addQuery("database", ["postgres", "supabase", "database"], "Schema inspection, safe migrations, and query tuning");
   }
   if (allTools.has("cloudflare") || allTools.has("vercel")) {
-    addQuery("cloud-deploy", [...allTools].filter((t) => t === "cloudflare" || t === "vercel"), "Cloud deployment, logs, and edge config management");
+    addQuery(
+      "cloud-deploy",
+      [...allTools].filter((t) => t === "cloudflare" || t === "vercel"),
+      "Cloud deployment, logs, and edge config management"
+    );
   }
   if (allTools.has("docker") || allTools.has("kubernetes") || allTools.has("terraform")) {
-    addQuery("infra-containers", ["docker", "kubernetes", "terraform"], "Container, orchestration, and IaC automation");
+    addQuery(
+      "infra-containers",
+      ["docker", "kubernetes", "terraform"],
+      "Container, orchestration, and IaC automation"
+    );
   }
   if (allTools.has("sentry")) {
     addQuery("observability", ["sentry", "error tracking"], "Live error trace lookup during debugging");
   }
-  if (allTools.has("auth") || allTools.has("payments")) {
-    addQuery("security-auth-payments", ["auth0", "stripe", "security"], "Security review and auth/payment integration standards");
+  if (
+    allTools.has("auth") ||
+    allTools.has("payments") ||
+    allFrameworks.has("node-backend") ||
+    allFrameworks.has("fastapi") ||
+    allFrameworks.has("django")
+  ) {
+    addQuery(
+      "security-audit-oss",
+      ["semgrep", "trivy", "gitleaks", "trailofbits"],
+      "Open-source SAST, CVE/IaC, secrets, and Trail of Bits security audit MCPs/skills"
+    );
   }
   if (options.isMultiRepo || Number(options.fileCount || 0) >= 50) {
     addQuery(
@@ -128,20 +204,25 @@ export function buildPluginDiscoveryPlan(targetDir, toolkitRoot, options = {}) {
   };
 }
 
-export function getProjectManifestPath(targetDir) {
+export function getProjectManifestPath(targetDir: string): string {
   return path.join(path.resolve(targetDir), ".agentic", "plugins.manifest.json");
 }
 
-export function loadOrBuildManifest(targetDir, toolkitRoot, context = {}) {
+export function loadOrBuildManifest(
+  targetDir: string,
+  toolkitRoot: string,
+  context: RecommendContext = {}
+): ProjectManifest {
   const manifestPath = getProjectManifestPath(targetDir);
   if (fileExists(manifestPath)) {
-    return readJson(manifestPath);
+    const existing = readJson<ProjectManifest | null>(manifestPath, null);
+    if (existing) return existing;
   }
 
   const detection = detectProjectStack(targetDir);
   const recs = recommendPlugins(toolkitRoot, detection, context);
   return {
-    version: "1.1.0",
+    version: "1.2.0",
     projectName: detection.projectName,
     detected: {
       stacks: detection.stacks,
@@ -156,20 +237,28 @@ export function loadOrBuildManifest(targetDir, toolkitRoot, context = {}) {
   };
 }
 
-export function saveProjectManifest(targetDir, manifest) {
+export function saveProjectManifest(targetDir: string, manifest: ProjectManifest): ProjectManifest {
   writeJson(getProjectManifestPath(targetDir), manifest);
   return manifest;
 }
 
-export function resolveEnabledPlugins(targetDir, toolkitRoot) {
+export interface ResolvedPluginsResult {
+  manifest: ProjectManifest;
+  activePlugins: PluginCatalogEntry[];
+  externalPacks: PluginCatalogEntry[];
+  mcpServers: Record<string, Omit<McpServerConfig, "optional" | "note">>;
+  pluginRules: Array<{ pluginId: string; rule: string }>;
+}
+
+export function resolveEnabledPlugins(targetDir: string, toolkitRoot: string): ResolvedPluginsResult {
   const catalog = loadPluginCatalog(toolkitRoot);
   const manifest = loadOrBuildManifest(targetDir, toolkitRoot);
   const enabledSet = new Set(manifest.enabledPlugins || []);
   const activePlugins = catalog.plugins.filter((p) => enabledSet.has(p.id));
 
-  const mcpServers = {};
-  const pluginRules = [];
-  const externalPacks = [];
+  const mcpServers: Record<string, Omit<McpServerConfig, "optional" | "note">> = {};
+  const pluginRules: Array<{ pluginId: string; rule: string }> = [];
+  const externalPacks: PluginCatalogEntry[] = [];
 
   for (const p of activePlugins) {
     for (const [serverName, cfg] of Object.entries(p.mcpServers || {})) {
@@ -198,7 +287,7 @@ export function resolveEnabledPlugins(targetDir, toolkitRoot) {
   };
 }
 
-function tryExec(cmd, args, cwd) {
+function tryExec(cmd: string, args: string[], cwd: string): { ok: true; stdout: string } | { ok: false; error: string } {
   try {
     const stdout = execFileSync(cmd, args, {
       cwd,
@@ -206,19 +295,39 @@ function tryExec(cmd, args, cwd) {
       stdio: ["ignore", "pipe", "pipe"]
     });
     return { ok: true, stdout: stdout.trim() };
-  } catch (err) {
+  } catch (err: unknown) {
+    const e = err as { stderr?: Buffer | string; message?: string };
     return {
       ok: false,
-      error: err.stderr ? String(err.stderr).trim() : err.message
+      error: e.stderr ? String(e.stderr).trim() : String(e.message || err)
     };
   }
 }
 
-/**
- * Installs one or more enabled external skill packs (e.g., superpowers, caveman, ui-ux-pro-max)
- * into the target project/workspace's .agents/skills/ and .claude/skills/ directories.
- */
-export function installExternalPluginPack(targetDir, toolkitRoot, pluginId, options = {}) {
+export interface InstallPackResult {
+  ok: boolean;
+  pluginId: string;
+  name?: string;
+  skipped?: boolean;
+  note?: string;
+  dryRun?: boolean;
+  method?: string;
+  strategy?: string;
+  repoUrl?: string | null;
+  cliCommand?: string | null;
+  claudeMarketplaceCommands?: string[];
+  targets?: string[];
+  stdout?: string;
+  error?: string;
+  fallbackCommands?: string[];
+}
+
+export function installExternalPluginPack(
+  targetDir: string,
+  toolkitRoot: string,
+  pluginId: string,
+  options: { dryRun?: boolean } = {}
+): InstallPackResult {
   const root = path.resolve(targetDir);
   const dryRun = Boolean(options.dryRun);
   const catalog = loadPluginCatalog(toolkitRoot);
@@ -232,7 +341,7 @@ export function installExternalPluginPack(targetDir, toolkitRoot, pluginId, opti
       ok: true,
       pluginId,
       skipped: true,
-      note: `'${pluginId}' is a built-in pack; no external download required. Run 'agentic sync' to apply.`
+      note: `'${pluginId}' is a built-in/MCP pack; no external skill clone required. Run 'agentic sync' to apply.`
     };
   }
 
@@ -255,7 +364,6 @@ export function installExternalPluginPack(targetDir, toolkitRoot, pluginId, opti
     return { ok: true, dryRun: true, ...plan };
   }
 
-  // Strategy 1: Try official CLI if configured (e.g., ui-ux-pro-max-cli, gitnexus analyze)
   if ((installCfg.strategy === "cli-or-git" || installCfg.strategy === "cli-only") && installCfg.cliCommand) {
     const cliRes = tryExec(installCfg.cliCommand, installCfg.cliArgs || [], root);
     if (cliRes.ok) {
@@ -267,10 +375,9 @@ export function installExternalPluginPack(targetDir, toolkitRoot, pluginId, opti
     }
   }
 
-  // Strategy 2: Git shallow clone into .agentic/vendor/<name> and sync skills into .agents/skills & .claude/skills
   if (installCfg.repoUrl) {
     ensureDir(path.dirname(vendorDir));
-    let gitRes;
+    let gitRes: { ok: true; stdout: string } | { ok: false; error: string };
     if (fileExists(path.join(vendorDir, ".git"))) {
       gitRes = tryExec("git", ["pull", "--ff-only"], vendorDir);
     } else {
@@ -288,10 +395,10 @@ export function installExternalPluginPack(targetDir, toolkitRoot, pluginId, opti
       };
     }
 
-    // Copy either nested skills/ directory or repo root (excluding .git) into .agents/skills and .claude/skills
     const nestedSkills = path.join(vendorDir, "skills");
     const copySrc = fileExists(nestedSkills) ? nestedSkills : vendorDir;
-    const filter = (srcPath) => !srcPath.includes(`${path.sep}.git${path.sep}`) && !srcPath.endsWith(`${path.sep}.git`);
+    const filter = (srcPath: string): boolean =>
+      !srcPath.includes(`${path.sep}.git${path.sep}`) && !srcPath.endsWith(`${path.sep}.git`);
     copyDirRecursive(copySrc, agentsDest, { filter });
     copyDirRecursive(copySrc, claudeDest, { filter });
     markPackInstalled(root, toolkitRoot, plugin.id);
@@ -301,7 +408,7 @@ export function installExternalPluginPack(targetDir, toolkitRoot, pluginId, opti
   return { ok: false, error: "No supported install strategy configured.", ...plan };
 }
 
-function markPackInstalled(root, toolkitRoot, pluginId) {
+function markPackInstalled(root: string, toolkitRoot: string, pluginId: string): void {
   const manifest = loadOrBuildManifest(root, toolkitRoot);
   const enabled = new Set(manifest.enabledPlugins || []);
   enabled.add(pluginId);

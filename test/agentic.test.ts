@@ -5,18 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-import { parseArgs, TOOLKIT_ROOT } from "../src/cli.mjs";
-import { resolveAgentRoster, setAgentModelOverride } from "../src/lib/agents.mjs";
-import { analyzeCodebase } from "../src/lib/analyze.mjs";
-import { runPreCommitReview } from "../src/lib/review.mjs";
-import { detectProjectStack } from "../src/lib/detect.mjs";
-import { initProject } from "../src/lib/init.mjs";
-import { syncProject, syncWorkspaceOrProject } from "../src/lib/sync.mjs";
-import { installGlobal } from "../src/lib/install-global.mjs";
-import {
-  buildPluginDiscoveryPlan,
-  installExternalPluginPack
-} from "../src/lib/plugins.mjs";
+import { parseArgs, TOOLKIT_ROOT } from "../src/cli.ts";
+import { resolveAgentRoster, setAgentModelOverride } from "../src/lib/agents.ts";
+import { analyzeCodebase } from "../src/lib/analyze.ts";
+import { detectProjectStack } from "../src/lib/detect.ts";
+import { initProject } from "../src/lib/init.ts";
+import { installGlobal } from "../src/lib/install-global.ts";
 import {
   addLearnedRule,
   compileLearnedRulesMarkdown,
@@ -25,14 +19,18 @@ import {
   loadMergedRules,
   queryRules,
   reinforceRule
-} from "../src/lib/memory.mjs";
+} from "../src/lib/memory.ts";
+import { buildPluginDiscoveryPlan, installExternalPluginPack } from "../src/lib/plugins.ts";
 import {
   buildFixSummaryMarkdown,
   buildPrHistoryReviewMarkdown,
   extractReviewCandidates
-} from "../src/lib/pr.mjs";
+} from "../src/lib/pr.ts";
+import { runPreCommitReview } from "../src/lib/review.ts";
+import { syncProject, syncWorkspaceOrProject } from "../src/lib/sync.ts";
+import type { LearnedRule } from "../src/lib/types.ts";
 
-function makeTempDir(prefix = "agentic-test-") {
+function makeTempDir(prefix = "agentic-test-"): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
@@ -71,19 +69,20 @@ test("initProject & syncProject scaffold all agent configs and preserve custom u
       path.join(dir, "package.json"),
       JSON.stringify({ name: "sample-ts", devDependencies: { typescript: "5.0.0" }, scripts: { test: "node --test" } })
     );
-    // Pre-existing user notes in AGENTS.md must survive sync!
     fs.writeFileSync(path.join(dir, "AGENTS.md"), "# My Custom Project\n\nKeep this custom architecture note.\n");
 
-    const initRes = initProject(dir, TOOLKIT_ROOT);
+    const initRes = initProject(dir, TOOLKIT_ROOT, { skipPrs: true });
+    assert.equal(initRes.mode, "single");
     assert.ok(initRes.manifest.enabledPlugins.includes("core-github-loop"));
     assert.ok(initRes.manifest.enabledPlugins.includes("typescript-node"));
 
-    // Verify all 5 agent ecosystems received expected files
     assert.ok(fs.existsSync(path.join(dir, "AGENTS.md")));
     assert.ok(fs.existsSync(path.join(dir, "CLAUDE.md")));
     assert.ok(fs.existsSync(path.join(dir, ".agents", "skills", "task-to-pr", "SKILL.md")));
     assert.ok(fs.existsSync(path.join(dir, ".agents", "skills", "pr-review-learn", "SKILL.md")));
+    assert.ok(fs.existsSync(path.join(dir, ".agents", "skills", "security-audit", "SKILL.md")));
     assert.ok(fs.existsSync(path.join(dir, ".claude", "skills", "pr-review-learn", "SKILL.md")));
+    assert.ok(fs.existsSync(path.join(dir, ".claude", "skills", "security-audit", "SKILL.md")));
     assert.ok(fs.existsSync(path.join(dir, ".agents", "plugins", "agentic-loop", "plugin.json")));
     assert.ok(fs.existsSync(path.join(dir, ".agents", "plugins", "agentic-loop", "hooks.json")));
     assert.ok(fs.existsSync(path.join(dir, ".claude-plugin", "plugin.json")));
@@ -104,7 +103,7 @@ test("initProject & syncProject scaffold all agent configs and preserve custom u
 test("learning memory supports add, duplicate guard, scoped query, reinforce, deprecate, and budget overflow", () => {
   const dir = makeTempDir();
   try {
-    initProject(dir, TOOLKIT_ROOT);
+    initProject(dir, TOOLKIT_ROOT, { skipPrs: true });
     const { rulesFile, reviewLogFile } = getLocalMemoryPaths(dir);
 
     const first = addLearnedRule(rulesFile, reviewLogFile, {
@@ -117,23 +116,24 @@ test("learning memory supports add, duplicate guard, scoped query, reinforce, de
       sourcePr: "#17"
     });
     assert.equal(first.added, true);
-    assert.equal(first.rule.id, "LR-001");
+    if (first.added) {
+      assert.equal(first.rule.id, "LR-001");
+    }
 
-    // Duplicate check should block near-identical rule unless forced
     const dup = addLearnedRule(rulesFile, reviewLogFile, {
       title: "Validate API payloads with Zod at route boundaries",
       category: "architecture",
       rule: "Always parse incoming HTTP request bodies with a Zod schema before passing data to services."
     });
     assert.equal(dup.added, false);
-    assert.equal(dup.duplicateOf.id, "LR-001");
+    if (!dup.added) {
+      assert.equal(dup.duplicateOf.id, "LR-001");
+    }
 
-    // Re-sync and verify LR-001 appears in AGENTS.md & CLAUDE.md
     syncProject(dir, TOOLKIT_ROOT);
     assert.ok(fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8").includes("LR-001"));
     assert.ok(fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8").includes("LR-001"));
 
-    // Scoped path query
     const merged = loadMergedRules(dir, TOOLKIT_ROOT);
     const apiMatches = queryRules(merged.allActive, { paths: ["src/api/users.ts"], tags: ["validation"] });
     assert.equal(apiMatches.length, 1);
@@ -142,22 +142,28 @@ test("learning memory supports add, duplicate guard, scoped query, reinforce, de
     const uiMatches = queryRules(merged.allActive, { paths: ["src/ui/Button.tsx"], tags: ["validation"] });
     assert.equal(uiMatches.length, 0);
 
-    // Reinforce & deprecate
     const reinforced = reinforceRule(rulesFile, reviewLogFile, "LR-001", "#18");
+    assert.ok(reinforced);
     assert.equal(reinforced.timesApplied, 1);
 
     const dep = deprecateRule(rulesFile, reviewLogFile, "LR-001", "Switched schema library");
+    assert.ok(dep);
     assert.equal(dep.status, "deprecated");
 
-    // Budget overflow test
-    const syntheticRules = Array.from({ length: 40 }, (_, idx) => ({
+    const syntheticRules: LearnedRule[] = Array.from({ length: 40 }, (_, idx) => ({
       id: `LR-${String(idx + 1).padStart(3, "0")}`,
       title: `Rule number ${idx + 1} for stress testing context budget`,
       category: "style",
       scope: ["**/*"],
+      tags: [],
       rule: "A sufficiently detailed coding rule sentence so that forty rules exceed a tight byte budget cleanly.",
       rationale: "Keeps AGENTS.md safely under the 24KB cap.",
-      status: "active"
+      sourcePr: "#1",
+      sourceUrl: "",
+      status: "active",
+      timesApplied: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z"
     }));
     const compiled = compileLearnedRulesMarkdown(syntheticRules, { maxBytes: 2500 });
     assert.ok(compiled.includes("Additional Rules (On-Demand)"));
@@ -173,8 +179,10 @@ test("installGlobal populates isolated home directories for Antigravity, Claude,
     const res = installGlobal(TOOLKIT_ROOT, { homeDir: fakeHome });
     assert.equal(res.targets.length, 5);
     assert.ok(fs.existsSync(path.join(fakeHome, ".gemini", "config", "skills", "pr-review-learn", "SKILL.md")));
+    assert.ok(fs.existsSync(path.join(fakeHome, ".gemini", "config", "skills", "security-audit", "SKILL.md")));
     assert.ok(fs.existsSync(path.join(fakeHome, ".gemini", "config", "plugins", "agentic-loop", "hooks.json")));
     assert.ok(fs.existsSync(path.join(fakeHome, ".claude", "skills", "task-to-pr", "SKILL.md")));
+    assert.ok(fs.existsSync(path.join(fakeHome, ".claude", "agents", "security-auditor.md")));
     assert.ok(fs.existsSync(path.join(fakeHome, ".claude", "CLAUDE.md")));
     assert.ok(fs.existsSync(path.join(fakeHome, ".codex", "AGENTS.md")));
     assert.ok(fs.existsSync(path.join(fakeHome, ".agents", "skills", "setup-project", "SKILL.md")));
@@ -189,19 +197,19 @@ test("installGlobal populates isolated home directories for Antigravity, Claude,
 test("Antigravity & Claude hooks honor JSON/stdout lifecycle contracts", () => {
   const dir = makeTempDir();
   try {
-    initProject(dir, TOOLKIT_ROOT);
+    initProject(dir, TOOLKIT_ROOT, { skipPrs: true });
 
-    // 1. Antigravity SessionStart hook
     const sessionOut = execFileSync(
       process.execPath,
       [path.join(TOOLKIT_ROOT, "core", "hooks", "antigravity-session-start.mjs")],
       { input: JSON.stringify({ cwd: dir, workspacePaths: [dir] }), encoding: "utf8" }
     );
-    const sessionParsed = JSON.parse(sessionOut);
+    const sessionParsed = JSON.parse(sessionOut) as {
+      injectSteps: Array<{ systemMessage: { systemMessage: string } }>;
+    };
     assert.ok(Array.isArray(sessionParsed.injectSteps));
     assert.ok(sessionParsed.injectSteps[0].systemMessage.systemMessage.includes("Agentic Learning Loop"));
 
-    // 2. Antigravity PreToolUse hook blocks/asks on direct push to main, allows safe commands
     const askOut = execFileSync(
       process.execPath,
       [path.join(TOOLKIT_ROOT, "core", "hooks", "antigravity-pre-tool.mjs")],
@@ -210,7 +218,7 @@ test("Antigravity & Claude hooks honor JSON/stdout lifecycle contracts", () => {
         encoding: "utf8"
       }
     );
-    assert.equal(JSON.parse(askOut).decision, "ask");
+    assert.equal((JSON.parse(askOut) as { decision: string }).decision, "ask");
 
     const allowOut = execFileSync(
       process.execPath,
@@ -220,9 +228,8 @@ test("Antigravity & Claude hooks honor JSON/stdout lifecycle contracts", () => {
         encoding: "utf8"
       }
     );
-    assert.equal(JSON.parse(allowOut).decision, "allow");
+    assert.equal((JSON.parse(allowOut) as { decision: string }).decision, "allow");
 
-    // 3. Claude SessionStart hook
     const claudeOut = execFileSync(
       process.execPath,
       [path.join(TOOLKIT_ROOT, "core", "hooks", "claude-session-start.mjs")],
@@ -265,6 +272,8 @@ test("analyzeCodebase inspects every source file, skips ignored dirs, and embeds
     fs.writeFileSync(path.join(dir, "node_modules", "ignored-pkg", "index.js"), "module.exports = {};\n");
 
     const initRes = initProject(dir, TOOLKIT_ROOT, { skipPrs: true });
+    assert.equal(initRes.mode, "single");
+    assert.ok(initRes.analysisResult);
     assert.equal(initRes.analysisResult.fileCount, 3);
     assert.equal(initRes.analysisResult.testFileCount, 1);
 
@@ -280,7 +289,6 @@ test("analyzeCodebase inspects every source file, skips ignored dirs, and embeds
     assert.ok(agentsMd.includes("## Codebase Map & Summary"));
     assert.ok(agentsMd.includes(".agentic/context/CODEBASE_SUMMARY.md"));
 
-    // Standalone analyzeCodebase now also indexes the synced GitHub Actions workflow (.yml)
     const standalone = analyzeCodebase(dir, { dryRun: true });
     assert.equal(standalone.totals.fileCount, 4);
     assert.ok(standalone.files.some((f) => f.path === ".github/workflows/agentic-pr-loop.yml"));
@@ -358,28 +366,26 @@ test("multi-repo workspace initializes child repos with conditional packs and 3-
     assert.equal(res.mode, "multi-repo");
     assert.equal(res.repoCount, 2);
 
-    const fe = res.repos.find((r) => r.name === "frontend");
-    const be = res.repos.find((r) => r.name === "backend");
+    const fe = res.repos.find((r) => r.name === "frontend")!;
+    const be = res.repos.find((r) => r.name === "backend")!;
 
-    // Conditional plugin selection: UI/UX Pro Max ONLY on frontend, NOT on backend!
     assert.ok(fe.manifest.enabledPlugins.includes("ui-ux-pro-max"));
     assert.ok(fe.manifest.enabledPlugins.includes("superpowers"));
     assert.ok(!be.manifest.enabledPlugins.includes("ui-ux-pro-max"));
     assert.ok(be.manifest.enabledPlugins.includes("python-engineering"));
     assert.ok(be.manifest.enabledPlugins.includes("containers-infra"));
+    assert.ok(be.manifest.enabledPlugins.includes("openaudit-security-mcp"));
     assert.ok(be.manifest.enabledPlugins.includes("superpowers"));
 
-    // Multi-repo workspace root auto-recommends Caveman for cross-repo token efficiency
     assert.ok(res.manifest.enabledPlugins.includes("caveman"));
+    assert.ok(res.manifest.enabledPlugins.includes("codebase-memory-graph"));
 
-    // Aggregated cross-repo summary & workspace map in root AGENTS.md
     const wsSummary = fs.readFileSync(path.join(wsDir, ".agentic", "context", "CODEBASE_SUMMARY.md"), "utf8");
     assert.ok(wsSummary.includes("frontend/"));
     assert.ok(wsSummary.includes("backend/"));
     const rootAgents = fs.readFileSync(path.join(wsDir, "AGENTS.md"), "utf8");
     assert.ok(rootAgents.includes("## Multi-Repo Workspace Map"));
 
-    // 3-tier memory: workspace rule (WR-001) propagates to both child repos on syncWorkspaceOrProject
     const wsMem = getLocalMemoryPaths(wsDir);
     const addedWs = addLearnedRule(
       wsMem.rulesFile,
@@ -392,23 +398,25 @@ test("multi-repo workspace initializes child repos with conditional packs and 3-
       },
       { scopeKind: "workspace" }
     );
-    assert.equal(addedWs.rule.id, "WR-001");
+    assert.equal(addedWs.added, true);
+    if (addedWs.added) {
+      assert.equal(addedWs.rule.id, "WR-001");
+    }
 
     const syncAllRes = syncWorkspaceOrProject(wsDir, TOOLKIT_ROOT);
     assert.equal(syncAllRes.mode, "multi-repo");
-    assert.equal(syncAllRes.childResults.length, 2);
+    assert.equal(syncAllRes.childResults?.length, 2);
     assert.ok(fs.readFileSync(path.join(feDir, "AGENTS.md"), "utf8").includes("WR-001"));
     assert.ok(fs.readFileSync(path.join(beDir, "AGENTS.md"), "utf8").includes("WR-001"));
     assert.ok(fs.readFileSync(path.join(feDir, "AGENTS.md"), "utf8").includes("## Parent Multi-Repo Workspace"));
 
-    // Dynamic discovery plan + external pack dry-run installer
     const plan = buildPluginDiscoveryPlan(wsDir, TOOLKIT_ROOT, {
       repoDetections: [fe.detection, be.detection],
       isMultiRepo: true
     });
     assert.ok(plan.dynamicSearchQueries.some((q) => q.topic === "frontend-design-qa"));
     assert.ok(plan.dynamicSearchQueries.some((q) => q.topic === "code-graph-tool-reduction"));
-    assert.ok(res.manifest.enabledPlugins.includes("codebase-memory-graph"));
+    assert.ok(plan.dynamicSearchQueries.some((q) => q.topic === "security-audit-oss"));
 
     const spDry = installExternalPluginPack(feDir, TOOLKIT_ROOT, "superpowers", { dryRun: true });
     assert.equal(spDry.ok, true);
@@ -426,44 +434,68 @@ test("multi-repo workspace initializes child repos with conditional packs and 3-
   }
 });
 
-test("agent-driven development compiles specialist agents across all 5 harnesses and applies model overrides", () => {
+test("agent-driven development compiles 7 specialist agents (including security-auditor) across all 5 harnesses", () => {
   const dir = makeTempDir("agentic-add-");
   try {
-    initProject(dir, TOOLKIT_ROOT, { skipPrs: true });
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: "secure-api", dependencies: { express: "5.0.0", stripe: "17.0.0" } })
+    );
+    const initRes = initProject(dir, TOOLKIT_ROOT, { skipPrs: true });
+    assert.equal(initRes.mode, "single");
+    assert.ok(initRes.manifest.enabledPlugins.includes("openaudit-security-mcp"));
+    assert.ok(initRes.manifest.enabledPlugins.includes("trailofbits-security"));
 
-    // Verify native specialist definitions generated for every harness
     const claudeArch = fs.readFileSync(path.join(dir, ".claude", "agents", "architect-planner.md"), "utf8");
     assert.ok(claudeArch.includes("name: architect-planner"));
     assert.ok(claudeArch.includes("model: opus"));
 
+    const claudeSec = fs.readFileSync(path.join(dir, ".claude", "agents", "security-auditor.md"), "utf8");
+    assert.ok(claudeSec.includes("name: security-auditor"));
+    assert.ok(claudeSec.includes("model: opus"));
+    assert.ok(claudeSec.includes("OWASP Top 10"));
+
     const claudeScout = fs.readFileSync(path.join(dir, ".claude", "agents", "codebase-scout.md"), "utf8");
     assert.ok(claudeScout.includes("model: haiku"));
 
-    const agyRoster = JSON.parse(fs.readFileSync(path.join(dir, ".agents", "agents", "roster.json"), "utf8"));
-    assert.equal(agyRoster.agents.length, 6);
-    assert.equal(agyRoster.agents.find((a) => a.name === "architect-planner").model, "pro");
-    assert.equal(agyRoster.agents.find((a) => a.name === "codebase-scout").model, "flash");
-    assert.equal(agyRoster.agents.find((a) => a.name === "codebase-scout").enableWriteTools, false);
-    assert.equal(agyRoster.agents.find((a) => a.name === "implementer").enableWriteTools, true);
+    const agyRoster = JSON.parse(fs.readFileSync(path.join(dir, ".agents", "agents", "roster.json"), "utf8")) as {
+      agents: Array<{ name: string; model: string; enableWriteTools: boolean; enableMCPTools: boolean }>;
+    };
+    assert.equal(agyRoster.agents.length, 7);
+    assert.equal(agyRoster.agents.find((a) => a.name === "architect-planner")?.model, "pro");
+    assert.equal(agyRoster.agents.find((a) => a.name === "codebase-scout")?.model, "flash");
+    assert.equal(agyRoster.agents.find((a) => a.name === "codebase-scout")?.enableWriteTools, false);
+    assert.equal(agyRoster.agents.find((a) => a.name === "implementer")?.enableWriteTools, true);
+    const agySec = agyRoster.agents.find((a) => a.name === "security-auditor")!;
+    assert.equal(agySec.model, "pro");
+    assert.equal(agySec.enableWriteTools, false);
+    assert.equal(agySec.enableMCPTools, true);
 
     const codexToml = fs.readFileSync(path.join(dir, ".codex", "config.toml"), "utf8");
     assert.ok(codexToml.includes("[profiles.architect-planner]"));
+    assert.ok(codexToml.includes("[profiles.security-auditor]"));
     assert.ok(codexToml.includes('sandbox_mode = "read-only"'));
     assert.ok(codexToml.includes("[profiles.implementer]"));
     assert.ok(codexToml.includes('sandbox_mode = "workspace-write"'));
 
     const openclawAgents = JSON.parse(
       fs.readFileSync(path.join(dir, ".agentic", "agents", "openclaw-agents.json"), "utf8")
-    );
-    assert.equal(openclawAgents.agents.length, 6);
+    ) as { agents: Array<{ id: string }> };
+    assert.equal(openclawAgents.agents.length, 7);
+    assert.ok(openclawAgents.agents.some((a) => a.id === "security-auditor"));
 
     const hermesYaml = fs.readFileSync(path.join(dir, ".agentic", "agents", "hermes-agents.yaml"), "utf8");
     assert.ok(hermesYaml.includes("pr-reviewer-learner:"));
+    assert.ok(hermesYaml.includes("security-auditor:"));
 
     const agentsMd = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     assert.ok(agentsMd.includes("## Agent-Driven Development (Specialist Roster)"));
+    assert.ok(agentsMd.includes("`security-auditor`"));
 
-    // Pin custom connected models per harness and re-sync
+    const tobDry = installExternalPluginPack(dir, TOOLKIT_ROOT, "trailofbits-security", { dryRun: true });
+    assert.equal(tobDry.ok, true);
+    assert.equal(tobDry.strategy, "git-skill-sync");
+
     const setCodex = setAgentModelOverride(dir, TOOLKIT_ROOT, {
       agentId: "implementer",
       harness: "codex",
@@ -485,7 +517,7 @@ test("agent-driven development compiles specialist agents across all 5 harnesses
 
     const updatedRoster = resolveAgentRoster(dir, TOOLKIT_ROOT);
     assert.equal(
-      updatedRoster.agents.find((a) => a.id === "pr-reviewer-learner").models.openclaw,
+      updatedRoster.agents.find((a) => a.id === "pr-reviewer-learner")?.models.openclaw,
       "anthropic/claude-opus-4"
     );
   } finally {
@@ -528,11 +560,7 @@ test("runPreCommitReview catches blockers, standards warnings, and surfaces appl
     assert.ok(blockedReport.findings.some((f) => f.ruleId === "empty-catch-block" && f.severity === "warning"));
     assert.ok(blockedReport.applicableRules.some((r) => r.id === "GR-004"));
 
-    // Fix all findings and verify review passes cleanly
-    fs.writeFileSync(
-      badFile,
-      "export function fetchUser(id: string): string {\n  return id;\n}\n"
-    );
+    fs.writeFileSync(badFile, "export function fetchUser(id: string): string {\n  return id;\n}\n");
     const cleanReport = runPreCommitReview(dir, TOOLKIT_ROOT, { all: true });
     assert.equal(cleanReport.ok, true);
     assert.equal(cleanReport.summary.blockers, 0);
@@ -550,13 +578,12 @@ test("PreToolUse hooks block git commit & gh pr create until agentic review pass
     const agyHook = path.join(TOOLKIT_ROOT, "core", "hooks", "antigravity-pre-tool.mjs");
     const claudeHook = path.join(TOOLKIT_ROOT, "core", "hooks", "claude-pre-tool.mjs");
 
-    // 1. Without last-review.json, Antigravity PreToolUse MUST deny git commit and gh pr create
     const denyCommit = JSON.parse(
       execFileSync(process.execPath, [agyHook], {
         input: JSON.stringify({ cwd: dir, toolCall: { name: "run_command", args: { CommandLine: "git commit -m 'feat'" } } }),
         encoding: "utf8"
       })
-    );
+    ) as { decision: string; reason: string };
     assert.equal(denyCommit.decision, "deny");
     assert.ok(denyCommit.reason.includes("Pre-Commit Code Review Gate"));
 
@@ -565,10 +592,9 @@ test("PreToolUse hooks block git commit & gh pr create until agentic review pass
         input: JSON.stringify({ cwd: dir, toolCall: { name: "run_command", args: { CommandLine: "gh pr create --fill" } } }),
         encoding: "utf8"
       })
-    );
+    ) as { decision: string };
     assert.equal(denyPr.decision, "deny");
 
-    // 2. Without last-review.json, Claude PreToolUse MUST exit with code 2 (block)
     let claudeBlockedCode = 0;
     try {
       execFileSync(process.execPath, [claudeHook], {
@@ -576,12 +602,11 @@ test("PreToolUse hooks block git commit & gh pr create until agentic review pass
         encoding: "utf8",
         stdio: ["pipe", "pipe", "pipe"]
       });
-    } catch (err) {
-      claudeBlockedCode = err.status;
+    } catch (err: unknown) {
+      claudeBlockedCode = (err as { status?: number }).status || 0;
     }
     assert.equal(claudeBlockedCode, 2);
 
-    // 3. After runPreCommitReview passes cleanly, BOTH hooks allow git commit and gh pr create
     const clean = runPreCommitReview(dir, TOOLKIT_ROOT, { all: true });
     assert.equal(clean.ok, true);
 
@@ -590,7 +615,7 @@ test("PreToolUse hooks block git commit & gh pr create until agentic review pass
         input: JSON.stringify({ cwd: dir, toolCall: { name: "run_command", args: { CommandLine: "git commit -m 'feat'" } } }),
         encoding: "utf8"
       })
-    );
+    ) as { decision: string };
     assert.equal(allowCommit.decision, "allow");
 
     execFileSync(process.execPath, [claudeHook], {

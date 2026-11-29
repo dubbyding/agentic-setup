@@ -29,13 +29,13 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   throw "[agentic-setup] ERROR: git is required but was not found in PATH."
 }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  throw "[agentic-setup] ERROR: Node.js (>= 20) is required. Install from https://nodejs.org/"
+  throw "[agentic-setup] ERROR: Node.js (>= 22.18) is required. Install from https://nodejs.org/"
 }
 
 $NodeMajor = [int](node -p 'Number(process.versions.node.split(".")[0])')
-if ($NodeMajor -lt 20) {
+if ($NodeMajor -lt 22) {
   $NodeVer = node --version
-  throw "[agentic-setup] ERROR: Node.js >= 20 is required (found $NodeVer)."
+  throw "[agentic-setup] ERROR: Node.js >= 22.18 is required for native TypeScript execution (found $NodeVer)."
 }
 
 if (Test-Path (Join-Path $InstallDir ".git")) {

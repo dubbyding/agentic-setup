@@ -1,26 +1,34 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileExists, readJson, readText } from "./fs-utils.mjs";
+import { fileExists, readJson, readText } from "./fs-utils.ts";
+import type { ProjectDetection } from "./types.ts";
+
+interface PackageJsonShape {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  scripts?: Record<string, string>;
+}
 
 /**
  * Auto-detects languages, frameworks, package managers, test runners,
  * infrastructure, and Git hosting details in a target repository.
  */
-export function detectProjectStack(targetDir) {
+export function detectProjectStack(targetDir: string): ProjectDetection {
   const root = path.resolve(targetDir);
-  const stacks = new Set();
-  const frameworks = new Set();
-  const tools = new Set();
-  const verificationCommands = [];
-  const signals = [];
+  const stacks = new Set<string>();
+  const frameworks = new Set<string>();
+  const tools = new Set<string>();
+  const verificationCommands: string[] = [];
+  const signals: string[] = [];
 
   const pkgPath = path.join(root, "package.json");
   if (fileExists(pkgPath)) {
-    const pkg = readJson(pkgPath, {});
+    const pkg = readJson<PackageJsonShape>(pkgPath, {});
     stacks.add("javascript");
     signals.push("package.json");
 
-    const allDeps = {
+    const allDeps: Record<string, string> = {
       ...(pkg.dependencies || {}),
       ...(pkg.devDependencies || {}),
       ...(pkg.peerDependencies || {})
@@ -43,11 +51,23 @@ export function detectProjectStack(targetDir) {
     if (allDeps.react) frameworks.add("react");
     if (allDeps.vue || allDeps.nuxt) frameworks.add("vue");
     if (allDeps.svelte) frameworks.add("svelte");
-    if (allDeps.tailwindcss || fileExists(path.join(root, "tailwind.config.js")) || fileExists(path.join(root, "tailwind.config.ts"))) {
+    if (
+      allDeps.tailwindcss ||
+      fileExists(path.join(root, "tailwind.config.js")) ||
+      fileExists(path.join(root, "tailwind.config.ts"))
+    ) {
       tools.add("tailwind");
       frameworks.add("frontend-ui");
     }
-    if (allDeps.react || allDeps.next || allDeps.vue || allDeps.nuxt || allDeps.svelte || allDeps["@angular/core"] || allDeps.astro) {
+    if (
+      allDeps.react ||
+      allDeps.next ||
+      allDeps.vue ||
+      allDeps.nuxt ||
+      allDeps.svelte ||
+      allDeps["@angular/core"] ||
+      allDeps.astro
+    ) {
       frameworks.add("frontend-ui");
     }
     if (allDeps.express || allDeps.fastify || allDeps.hono || allDeps["@nestjs/core"]) {
@@ -169,7 +189,7 @@ export function detectProjectStack(targetDir) {
     }
   }
 
-  // Check for standalone HTML/CSS UI projects even without package.json
+  // Standalone HTML/CSS UI projects even without package.json
   if (
     fileExists(path.join(root, "index.html")) ||
     fileExists(path.join(root, "public", "index.html")) ||
@@ -179,8 +199,7 @@ export function detectProjectStack(targetDir) {
     frameworks.add("frontend-ui");
   }
 
-  // Directory scan fallback for empty/new polyglot repos
-  let topEntries = [];
+  let topEntries: string[] = [];
   try {
     topEntries = fs.readdirSync(root).filter((n) => !n.startsWith("."));
   } catch {

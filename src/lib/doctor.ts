@@ -1,9 +1,21 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { fileExists, readText } from "./fs-utils.mjs";
-import { getMemoryStats, loadMergedRules } from "./memory.mjs";
+import { fileExists, readText } from "./fs-utils.ts";
+import { getMemoryStats, loadMergedRules } from "./memory.ts";
 
-function probeCommand(cmd, args = ["--version"]) {
+export interface DoctorCheck {
+  name: string;
+  status: "pass" | "warn" | "info" | "fail";
+  detail: string;
+}
+
+export interface DoctorReport {
+  root: string;
+  checks: DoctorCheck[];
+  ok: boolean;
+}
+
+function probeCommand(cmd: string, args: string[] = ["--version"]): { installed: boolean; version: string | null } {
   try {
     const out = execFileSync(cmd, args, {
       encoding: "utf8",
@@ -15,15 +27,18 @@ function probeCommand(cmd, args = ["--version"]) {
   }
 }
 
-export function runDoctor(targetDir, toolkitRoot) {
+export function runDoctor(targetDir: string, toolkitRoot: string): DoctorReport {
   const root = path.resolve(targetDir);
-  const checks = [];
+  const checks: DoctorCheck[] = [];
 
-  // Core tool probes
-  const coreTools = [
+  const coreTools: Array<{ name: string; required: boolean; hint?: string }> = [
     { name: "node", required: true },
     { name: "git", required: true },
-    { name: "gh", required: true, hint: "Install GitHub CLI (https://cli.github.com/) and run `gh auth login` for automatic PR creation & review fetching." }
+    {
+      name: "gh",
+      required: true,
+      hint: "Install GitHub CLI (https://cli.github.com/) and run `gh auth login` for automatic PR creation & review fetching."
+    }
   ];
 
   for (const t of coreTools) {
@@ -31,33 +46,32 @@ export function runDoctor(targetDir, toolkitRoot) {
     checks.push({
       name: `cli:${t.name}`,
       status: res.installed ? "pass" : t.required ? "warn" : "info",
-      detail: res.installed ? res.version : t.hint || `${t.name} not found in PATH`
+      detail: res.installed && res.version ? res.version : t.hint || `${t.name} not found in PATH`
     });
   }
 
-  // Optional GitHub auth probe
   const ghProbe = checks.find((c) => c.name === "cli:gh");
   if (ghProbe && ghProbe.status === "pass") {
     const authRes = probeCommand("gh", ["auth", "status"]);
     checks.push({
       name: "github:auth",
       status: authRes.installed ? "pass" : "warn",
-      detail: authRes.installed ? "Authenticated with GitHub CLI" : "Run `gh auth login` to enable PR creation and comment fetching."
+      detail: authRes.installed
+        ? "Authenticated with GitHub CLI"
+        : "Run `gh auth login` to enable PR creation and comment fetching."
     });
   }
 
-  // Optional agent runtime CLI probes
   const agentClis = ["claude", "codex", "agy", "openclaw", "hermes"];
   for (const cli of agentClis) {
     const res = probeCommand(cli);
     checks.push({
       name: `agent:${cli}`,
       status: res.installed ? "pass" : "info",
-      detail: res.installed ? res.version : "Not detected in PATH (optional)"
+      detail: res.installed && res.version ? res.version : "Not detected in PATH (optional)"
     });
   }
 
-  // Workspace config checks
   const agentsMdPath = path.join(root, "AGENTS.md");
   const claudeMdPath = path.join(root, "CLAUDE.md");
   const hasAgentsMd = fileExists(agentsMdPath);

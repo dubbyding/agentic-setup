@@ -7,12 +7,18 @@
     "agentic": "./bin/agentic.mjs"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "node --test test/*.test.ts",
     "doctor": "node ./bin/agentic.mjs doctor",
     "sync": "node ./bin/agentic.mjs sync"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
   },
   "keywords": [
     "agentic",

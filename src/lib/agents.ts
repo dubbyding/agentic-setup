@@ -1,88 +1,140 @@
 import path from "node:path";
-import { fileExists, readJson, readText, writeJson, writeText } from "./fs-utils.mjs";
+import { fileExists, readJson, readText, writeJson, writeText } from "./fs-utils.ts";
+import type { CanonicalAgentSpec, CodexModelSpec, HarnessName, ResolvedAgent } from "./types.ts";
 
-export const SUPPORTED_HARNESSES = ["antigravity", "claude", "codex", "openclaw", "hermes"];
+export const SUPPORTED_HARNESSES: readonly HarnessName[] = [
+  "antigravity",
+  "claude",
+  "codex",
+  "openclaw",
+  "hermes"
+];
 
-export function loadCanonicalRoster(toolkitRoot) {
-  return readJson(path.join(toolkitRoot, "core", "agents", "roster.json"), {
-    version: "1.0.0",
+export interface CanonicalRosterFile {
+  version: string;
+  description?: string;
+  pipeline: string[];
+  agents: CanonicalAgentSpec[];
+}
+
+export interface HarnessConfigSpec {
+  label: string;
+  supportedModels: string[];
+  tierDefaults: Record<string, string | CodexModelSpec>;
+}
+
+export interface HarnessModelsFile {
+  version: string;
+  description?: string;
+  tiers: Record<string, string>;
+  harnesses: Record<HarnessName, HarnessConfigSpec>;
+}
+
+export interface AgentsManifest {
+  version: string;
+  enabledAgents: string[];
+  harnessOverrides: Partial<Record<HarnessName, Record<string, string | Partial<CodexModelSpec>>>>;
+}
+
+export interface ResolvedAgentRoster {
+  version: string;
+  pipeline: string[];
+  manifest: AgentsManifest;
+  harnessDefaults: HarnessModelsFile;
+  agents: ResolvedAgent[];
+}
+
+export function loadCanonicalRoster(toolkitRoot: string): CanonicalRosterFile {
+  return readJson<CanonicalRosterFile>(path.join(toolkitRoot, "core", "agents", "roster.json"), {
+    version: "1.1.0",
     pipeline: [],
     agents: []
   });
 }
 
-export function loadHarnessModels(toolkitRoot) {
-  return readJson(path.join(toolkitRoot, "core", "agents", "harness-models.json"), {
+export function loadHarnessModels(toolkitRoot: string): HarnessModelsFile {
+  return readJson<HarnessModelsFile>(path.join(toolkitRoot, "core", "agents", "harness-models.json"), {
     version: "1.0.0",
     tiers: {},
-    harnesses: {}
+    harnesses: {} as Record<HarnessName, HarnessConfigSpec>
   });
 }
 
-export function getAgentsManifestPath(targetDir) {
+export function getAgentsManifestPath(targetDir: string): string {
   return path.join(path.resolve(targetDir), ".agentic", "agents.manifest.json");
 }
 
-export function loadOrBuildAgentsManifest(targetDir, toolkitRoot) {
+export function loadOrBuildAgentsManifest(targetDir: string, toolkitRoot: string): AgentsManifest {
   const manifestPath = getAgentsManifestPath(targetDir);
   if (fileExists(manifestPath)) {
-    return readJson(manifestPath);
+    const existing = readJson<AgentsManifest | null>(manifestPath, null);
+    if (existing) return existing;
   }
   const roster = loadCanonicalRoster(toolkitRoot);
   return {
-    version: "1.0.0",
+    version: "1.1.0",
     enabledAgents: roster.agents.map((a) => a.id),
     harnessOverrides: {}
   };
 }
 
-export function saveAgentsManifest(targetDir, manifest) {
+export function saveAgentsManifest(targetDir: string, manifest: AgentsManifest): AgentsManifest {
   writeJson(getAgentsManifestPath(targetDir), manifest);
   return manifest;
 }
 
-function resolveModelForHarness(harnessKey, agent, harnessDefaults, overrides) {
-  const harnessOverride = overrides?.[harnessKey] || {};
-  const agentOverride = harnessOverride[agent.id];
-  const tierDefault = harnessDefaults?.harnesses?.[harnessKey]?.tierDefaults?.[agent.tier];
+function resolveCodexModel(
+  agent: CanonicalAgentSpec,
+  harnessDefaults: HarnessModelsFile,
+  overrides: AgentsManifest["harnessOverrides"]
+): CodexModelSpec {
+  const agentOverride = overrides?.codex?.[agent.id];
+  const tierDefault = harnessDefaults?.harnesses?.codex?.tierDefaults?.[agent.tier];
+  const base: CodexModelSpec =
+    typeof tierDefault === "object" && tierDefault !== null
+      ? { ...tierDefault }
+      : { model: String(tierDefault || "inherit"), reasoningEffort: "medium" };
 
-  if (harnessKey === "codex") {
-    const base =
-      typeof tierDefault === "object" && tierDefault !== null
-        ? { ...tierDefault }
-        : { model: String(tierDefault || "inherit"), reasoningEffort: "medium" };
-    if (typeof agentOverride === "string") {
-      base.model = agentOverride;
-    } else if (agentOverride && typeof agentOverride === "object") {
-      if (agentOverride.model) base.model = agentOverride.model;
-      if (agentOverride.reasoningEffort) base.reasoningEffort = agentOverride.reasoningEffort;
-    }
-    return base;
+  if (typeof agentOverride === "string") {
+    base.model = agentOverride;
+  } else if (agentOverride && typeof agentOverride === "object") {
+    if (agentOverride.model) base.model = agentOverride.model;
+    if (agentOverride.reasoningEffort) base.reasoningEffort = agentOverride.reasoningEffort;
   }
+  return base;
+}
 
+function resolveStringModel(
+  harnessKey: Exclude<HarnessName, "codex">,
+  agent: CanonicalAgentSpec,
+  harnessDefaults: HarnessModelsFile,
+  overrides: AgentsManifest["harnessOverrides"]
+): string {
+  const agentOverride = overrides?.[harnessKey]?.[agent.id];
   if (typeof agentOverride === "string" && agentOverride.trim()) {
     return agentOverride.trim();
   }
+  const tierDefault = harnessDefaults?.harnesses?.[harnessKey]?.tierDefaults?.[agent.tier];
   return typeof tierDefault === "string" ? tierDefault : "inherit";
 }
 
-export function resolveAgentRoster(targetDir, toolkitRoot) {
+export function resolveAgentRoster(targetDir: string, toolkitRoot: string): ResolvedAgentRoster {
   const roster = loadCanonicalRoster(toolkitRoot);
   const harnessDefaults = loadHarnessModels(toolkitRoot);
   const manifest = loadOrBuildAgentsManifest(targetDir, toolkitRoot);
   const enabledSet = new Set(manifest.enabledAgents || roster.agents.map((a) => a.id));
 
-  const resolvedAgents = roster.agents.map((agent) => {
-    const models = {};
-    for (const h of SUPPORTED_HARNESSES) {
-      models[h] = resolveModelForHarness(h, agent, harnessDefaults, manifest.harnessOverrides);
+  const resolvedAgents: ResolvedAgent[] = roster.agents.map((agent) => ({
+    ...agent,
+    enabled: enabledSet.has(agent.id),
+    models: {
+      antigravity: resolveStringModel("antigravity", agent, harnessDefaults, manifest.harnessOverrides),
+      claude: resolveStringModel("claude", agent, harnessDefaults, manifest.harnessOverrides),
+      codex: resolveCodexModel(agent, harnessDefaults, manifest.harnessOverrides),
+      openclaw: resolveStringModel("openclaw", agent, harnessDefaults, manifest.harnessOverrides),
+      hermes: resolveStringModel("hermes", agent, harnessDefaults, manifest.harnessOverrides)
     }
-    return {
-      ...agent,
-      enabled: enabledSet.has(agent.id),
-      models
-    };
-  });
+  }));
 
   return {
     version: roster.version,
@@ -93,20 +145,26 @@ export function resolveAgentRoster(targetDir, toolkitRoot) {
   };
 }
 
-export function setAgentModelOverride(targetDir, toolkitRoot, { agentId, harness, model, reasoningEffort }) {
-  const normHarness = String(harness || "").toLowerCase().trim();
+export function setAgentModelOverride(
+  targetDir: string,
+  toolkitRoot: string,
+  params: { agentId: string; harness: string; model: string; reasoningEffort?: string }
+):
+  | { ok: false; error: string }
+  | { ok: true; agentId: string; harness: HarnessName; model: string; reasoningEffort: string | null; manifest: AgentsManifest } {
+  const normHarness = String(params.harness || "").toLowerCase().trim() as HarnessName;
   if (!SUPPORTED_HARNESSES.includes(normHarness)) {
     return {
       ok: false,
-      error: `Unsupported harness '${harness}'. Choose one of: ${SUPPORTED_HARNESSES.join(", ")}.`
+      error: `Unsupported harness '${params.harness}'. Choose one of: ${SUPPORTED_HARNESSES.join(", ")}.`
     };
   }
 
   const roster = loadCanonicalRoster(toolkitRoot);
-  if (!roster.agents.some((a) => a.id === agentId)) {
+  if (!roster.agents.some((a) => a.id === params.agentId)) {
     return {
       ok: false,
-      error: `Unknown agent '${agentId}'. Available: ${roster.agents.map((a) => a.id).join(", ")}.`
+      error: `Unknown agent '${params.agentId}'. Available: ${roster.agents.map((a) => a.id).join(", ")}.`
     };
   }
 
@@ -115,50 +173,58 @@ export function setAgentModelOverride(targetDir, toolkitRoot, { agentId, harness
   manifest.harnessOverrides[normHarness] = manifest.harnessOverrides[normHarness] || {};
 
   if (normHarness === "codex") {
-    const existing =
-      typeof manifest.harnessOverrides.codex[agentId] === "object"
-        ? manifest.harnessOverrides.codex[agentId]
-        : {};
-    manifest.harnessOverrides.codex[agentId] = {
+    const existingRaw = manifest.harnessOverrides.codex?.[params.agentId];
+    const existing: Partial<CodexModelSpec> =
+      typeof existingRaw === "object" && existingRaw !== null ? existingRaw : {};
+    manifest.harnessOverrides.codex![params.agentId] = {
       ...existing,
-      ...(model ? { model } : {}),
-      ...(reasoningEffort ? { reasoningEffort } : {})
+      ...(params.model ? { model: params.model } : {}),
+      ...(params.reasoningEffort ? { reasoningEffort: params.reasoningEffort } : {})
     };
   } else {
-    manifest.harnessOverrides[normHarness][agentId] = model;
+    manifest.harnessOverrides[normHarness]![params.agentId] = params.model;
   }
 
   saveAgentsManifest(targetDir, manifest);
-  return { ok: true, agentId, harness: normHarness, model, reasoningEffort: reasoningEffort || null, manifest };
+  return {
+    ok: true,
+    agentId: params.agentId,
+    harness: normHarness,
+    model: params.model,
+    reasoningEffort: params.reasoningEffort || null,
+    manifest
+  };
 }
 
-function buildClaudeAgentMarkdown(agent) {
+function buildClaudeAgentMarkdown(agent: ResolvedAgent): string {
   const modelLine = agent.models.claude && agent.models.claude !== "inherit" ? `model: ${agent.models.claude}\n` : "";
   const toolsLine = agent.tools?.claude ? `tools: ${agent.tools.claude}\n` : "";
   const instructions = (agent.instructions || []).map((line, i) => `${i + 1}. ${line}`).join("\n");
 
-  return [
-    "---",
-    `name: ${agent.id}`,
-    `description: "${String(agent.whenToUse || agent.role).replace(/"/g, '\\"')}"`,
-    `${modelLine}${toolsLine}`.trimEnd(),
-    "---",
-    "",
-    `# ${agent.role}`,
-    "",
-    `Capability Tier: \`${agent.tier}\` | Write Access: \`${agent.writeAccess ? "yes" : "read-only"}\``,
-    "",
-    "## Operating Rules",
-    instructions,
-    "",
-    "Always respect `AGENTS.md`, `CLAUDE.md`, and `.agentic/memory/rules.json`."
-  ]
-    .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === "---"))
-    .join("\n")
-    .trimEnd() + "\n";
+  return (
+    [
+      "---",
+      `name: ${agent.id}`,
+      `description: "${String(agent.whenToUse || agent.role).replace(/"/g, '\\"')}"`,
+      `${modelLine}${toolsLine}`.trimEnd(),
+      "---",
+      "",
+      `# ${agent.role}`,
+      "",
+      `Capability Tier: \`${agent.tier}\` | Write Access: \`${agent.writeAccess ? "yes" : "read-only"}\``,
+      "",
+      "## Operating Rules",
+      instructions,
+      "",
+      "Always respect `AGENTS.md`, `CLAUDE.md`, and `.agentic/memory/rules.json`."
+    ]
+      .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === "---"))
+      .join("\n")
+      .trimEnd() + "\n"
+  );
 }
 
-function buildAntigravityRosterJson(resolved) {
+function buildAntigravityRosterJson(resolved: ResolvedAgentRoster): unknown {
   return {
     version: resolved.version,
     pipeline: resolved.pipeline,
@@ -182,7 +248,7 @@ function buildAntigravityRosterJson(resolved) {
   };
 }
 
-function buildCodexProfilesToml(resolved) {
+function buildCodexProfilesToml(resolved: ResolvedAgentRoster): string {
   const lines = [
     "# AGENTIC:BEGIN PROFILES",
     "# Generated specialist profiles for Agent-Driven Development.",
@@ -207,7 +273,7 @@ function buildCodexProfilesToml(resolved) {
   return lines.join("\n");
 }
 
-function upsertTomlManagedBlock(existingContent, profilesBlock) {
+function upsertTomlManagedBlock(existingContent: string, profilesBlock: string): string {
   const start = "# AGENTIC:BEGIN PROFILES";
   const end = "# AGENTIC:END PROFILES";
   const sIdx = existingContent.indexOf(start);
@@ -220,7 +286,7 @@ function upsertTomlManagedBlock(existingContent, profilesBlock) {
   return `${existingContent.trimEnd()}\n\n${profilesBlock}\n`;
 }
 
-function buildOpenClawAgentsJson(resolved) {
+function buildOpenClawAgentsJson(resolved: ResolvedAgentRoster): unknown {
   return {
     version: resolved.version,
     orchestration: "agent-driven-development",
@@ -239,7 +305,7 @@ function buildOpenClawAgentsJson(resolved) {
   };
 }
 
-function buildHermesAgentsYaml(resolved) {
+function buildHermesAgentsYaml(resolved: ResolvedAgentRoster): string {
   const lines = [
     "# Generated by Agentic Setup for Hermes Agent delegation",
     `version: "${resolved.version}"`,
@@ -260,7 +326,7 @@ function buildHermesAgentsYaml(resolved) {
   return lines.join("\n") + "\n";
 }
 
-export function buildCompactAgentsTable(resolved) {
+export function buildCompactAgentsTable(resolved: ResolvedAgentRoster): string {
   const active = resolved.agents.filter((a) => a.enabled);
   if (active.length === 0) return "";
 
@@ -274,10 +340,7 @@ export function buildCompactAgentsTable(resolved) {
   ];
 
   for (const a of active) {
-    const codexVal =
-      typeof a.models.codex === "object"
-        ? `${a.models.codex.model} (${a.models.codex.reasoningEffort})`
-        : a.models.codex;
+    const codexVal = `${a.models.codex.model} (${a.models.codex.reasoningEffort})`;
     lines.push(
       `| \`${a.id}\` | ${a.role} | ${a.writeAccess ? "Yes" : "No"} | \`${a.models.antigravity}\` | \`${a.models.claude}\` | \`${codexVal}\` | \`${a.models.openclaw}\` / \`${a.models.hermes}\` |`
     );
@@ -286,31 +349,32 @@ export function buildCompactAgentsTable(resolved) {
   return lines.join("\n");
 }
 
-export function syncAgentDefinitions(targetDir, toolkitRoot, options = {}) {
+export function syncAgentDefinitions(
+  targetDir: string,
+  toolkitRoot: string,
+  options: { dryRun?: boolean } = {}
+): { resolved: ResolvedAgentRoster; updatedFiles: string[]; compactTable: string } {
   const root = path.resolve(targetDir);
   const dryRun = Boolean(options.dryRun);
   const resolved = resolveAgentRoster(root, toolkitRoot);
-  const updatedFiles = [];
+  const updatedFiles: string[] = [];
 
-  const recordText = (filePath, content) => {
+  const recordText = (filePath: string, content: string): void => {
     if (!dryRun) writeText(filePath, content);
     updatedFiles.push(filePath);
   };
-  const recordJson = (filePath, data) => {
+  const recordJson = (filePath: string, data: unknown): void => {
     if (!dryRun) writeJson(filePath, data);
     updatedFiles.push(filePath);
   };
 
-  // 1. Claude Code native subagents (.claude/agents/<id>.md)
   for (const agent of resolved.agents.filter((a) => a.enabled)) {
     const claudeAgentPath = path.join(root, ".claude", "agents", `${agent.id}.md`);
     recordText(claudeAgentPath, buildClaudeAgentMarkdown(agent));
   }
 
-  // 2. Antigravity subagent roster (.agents/agents/roster.json)
   recordJson(path.join(root, ".agents", "agents", "roster.json"), buildAntigravityRosterJson(resolved));
 
-  // 3. Codex CLI specialist profiles (.codex/config.toml managed section)
   const codexConfigPath = path.join(root, ".codex", "config.toml");
   const existingCodex = fileExists(codexConfigPath)
     ? readText(codexConfigPath)
@@ -318,7 +382,6 @@ export function syncAgentDefinitions(targetDir, toolkitRoot, options = {}) {
   const nextCodex = upsertTomlManagedBlock(existingCodex, buildCodexProfilesToml(resolved));
   recordText(codexConfigPath, nextCodex);
 
-  // 4. OpenClaw & Hermes specialist routing manifests
   recordJson(path.join(root, ".agentic", "agents", "openclaw-agents.json"), buildOpenClawAgentsJson(resolved));
   recordText(path.join(root, ".agentic", "agents", "hermes-agents.yaml"), buildHermesAgentsYaml(resolved));
 

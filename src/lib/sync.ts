@@ -1,6 +1,6 @@
 import path from "node:path";
-import { syncAgentDefinitions } from "./agents.mjs";
-import { buildCompactArchitectureDigest, getCodebaseContextPaths } from "./analyze.mjs";
+import { syncAgentDefinitions } from "./agents.ts";
+import { buildCompactArchitectureDigest, getCodebaseContextPaths } from "./analyze.ts";
 import {
   copyDirRecursive,
   ensureDir,
@@ -10,24 +10,49 @@ import {
   upsertManagedBlock,
   writeJson,
   writeText
-} from "./fs-utils.mjs";
+} from "./fs-utils.ts";
 import {
   compileLearnedRulesMarkdown,
   getGlobalMemoryPaths,
   getLocalMemoryPaths,
   loadMemoryStore,
   loadMergedRules
-} from "./memory.mjs";
-import { resolveEnabledPlugins } from "./plugins.mjs";
+} from "./memory.ts";
+import { resolveEnabledPlugins } from "./plugins.ts";
+import type { CodebaseIndex, PluginCatalogEntry, ProjectManifest, WorkspaceManifest } from "./types.ts";
 import {
   buildCompactWorkspaceMap,
   findParentWorkspaceRoot,
   getWorkspaceManifestPath
-} from "./workspace.mjs";
+} from "./workspace.ts";
 
-function buildStackSection(manifest, activePlugins, pluginRules) {
+interface ClaudeHookEntry {
+  type?: string;
+  command?: string;
+  timeout?: number;
+}
+
+interface ClaudeHookGroup {
+  matcher?: string;
+  hooks?: ClaudeHookEntry[];
+}
+
+interface ClaudeSettings {
+  hooks?: {
+    SessionStart?: ClaudeHookGroup[];
+    PreToolUse?: ClaudeHookGroup[];
+    [key: string]: ClaudeHookGroup[] | undefined;
+  };
+  [key: string]: unknown;
+}
+
+function buildStackSection(
+  manifest: ProjectManifest,
+  activePlugins: PluginCatalogEntry[],
+  pluginRules: Array<{ pluginId: string; rule: string }>
+): string {
   const lines = ["## Project Stack & Active Capability Packs", ""];
-  const detected = manifest.detected || {};
+  const detected = manifest.detected || { stacks: [], frameworks: [], tools: [], verificationCommands: [] };
   const stacks = detected.stacks?.length ? detected.stacks.join(", ") : "polyglot / auto-detect";
   const frameworks = detected.frameworks?.length ? detected.frameworks.join(", ") : "none detected";
   const verification = detected.verificationCommands || [];
@@ -54,7 +79,7 @@ function buildStackSection(manifest, activePlugins, pluginRules) {
   return lines.join("\n");
 }
 
-function buildAntigravityHooksConfig() {
+function buildAntigravityHooksConfig(): unknown {
   return {
     "agentic-learning-loop": {
       SessionStart: [
@@ -80,8 +105,8 @@ function buildAntigravityHooksConfig() {
   };
 }
 
-function mergeClaudeSettings(existing, template) {
-  const merged = existing && typeof existing === "object" ? { ...existing } : {};
+function mergeClaudeSettings(existing: ClaudeSettings, template: ClaudeSettings): ClaudeSettings {
+  const merged: ClaudeSettings = existing && typeof existing === "object" ? { ...existing } : {};
   merged.hooks = merged.hooks && typeof merged.hooks === "object" ? { ...merged.hooks } : {};
 
   const existingSession = Array.isArray(merged.hooks.SessionStart) ? merged.hooks.SessionStart : [];
@@ -103,23 +128,38 @@ function mergeClaudeSettings(existing, template) {
   return merged;
 }
 
-export function syncProject(targetDir, toolkitRoot, options = {}) {
+export interface SyncProjectResult {
+  root: string;
+  dryRun: boolean;
+  isMultiRepoRoot: boolean;
+  activeRuleCount: number;
+  enabledPlugins: string[];
+  agentsMdBytes: number;
+  updatedFiles: string[];
+  mode?: "single" | "multi-repo";
+  childResults?: Array<SyncProjectResult & { name: string; relPath: string }>;
+}
+
+export function syncProject(
+  targetDir: string,
+  toolkitRoot: string,
+  options: { dryRun?: boolean; force?: boolean; isWorkspaceRoot?: boolean } = {}
+): SyncProjectResult {
   const root = path.resolve(targetDir);
   const isToolkitSelf = root === path.resolve(toolkitRoot);
   const dryRun = Boolean(options.dryRun);
   const forceTemplates = Boolean(options.force);
-  const updatedFiles = [];
+  const updatedFiles: string[] = [];
 
-  const recordWriteText = (filePath, content) => {
+  const recordWriteText = (filePath: string, content: string): void => {
     if (!dryRun) writeText(filePath, content);
     updatedFiles.push(filePath);
   };
-  const recordWriteJson = (filePath, data) => {
+  const recordWriteJson = (filePath: string, data: unknown): void => {
     if (!dryRun) writeJson(filePath, data);
     updatedFiles.push(filePath);
   };
 
-  // 1. Load canonical rules, plugins, specialist agent roster, and merged learned memory
   const coreProtocol = readText(path.join(toolkitRoot, "core", "rules", "core-protocol.md"));
   const learningLoopRules = readText(path.join(toolkitRoot, "core", "rules", "learning-loop.md"));
   const { manifest, activePlugins, mcpServers, pluginRules } = resolveEnabledPlugins(root, toolkitRoot);
@@ -127,15 +167,14 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
   const agentSync = syncAgentDefinitions(root, toolkitRoot, { dryRun });
   updatedFiles.push(...agentSync.updatedFiles);
 
-  // Reserve space for core protocol + stack section + agent roster + codebase/workspace map so AGENTS.md stays well below 24KB
   const stackSection = buildStackSection(manifest, activePlugins, pluginRules);
   const wsManifestPath = getWorkspaceManifestPath(root);
-  const wsManifest = fileExists(wsManifestPath) ? readJson(wsManifestPath, null) : null;
+  const wsManifest = fileExists(wsManifestPath) ? readJson<WorkspaceManifest | null>(wsManifestPath, null) : null;
   const isMultiRepoRoot = Boolean(wsManifest && wsManifest.mode === "multi-repo");
   const parentWorkspaceRoot = isMultiRepoRoot ? null : findParentWorkspaceRoot(root);
 
   const ctxPaths = getCodebaseContextPaths(root);
-  const codebaseIndex = fileExists(ctxPaths.indexFile) ? readJson(ctxPaths.indexFile, null) : null;
+  const codebaseIndex = fileExists(ctxPaths.indexFile) ? readJson<CodebaseIndex | null>(ctxPaths.indexFile, null) : null;
   const codebaseDigest = isMultiRepoRoot
     ? buildCompactWorkspaceMap(wsManifest)
     : codebaseIndex
@@ -155,7 +194,6 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
   const learnedBudget = Math.max(4000, 19000 - staticBytes);
   const compiledLearned = compileLearnedRulesMarkdown(allActive, { maxBytes: learnedBudget });
 
-  // Save compiled learned rules view inside .agentic/memory/LEARNED_RULES.md (or global memory/LEARNED_RULES.md for toolkit self)
   if (!isToolkitSelf) {
     const localMemPaths = getLocalMemoryPaths(root);
     recordWriteText(localMemPaths.compiledFile, compiledLearned);
@@ -168,7 +206,6 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
     );
   }
 
-  // 2. Sync AGENTS.md (Antigravity, Codex, OpenClaw, Hermes)
   const agentsMdPath = path.join(root, "AGENTS.md");
   const existingAgentsMd = readText(agentsMdPath, "");
   const agentsBlock = `${staticBlock}\n\n${compiledLearned.trim()}`;
@@ -177,7 +214,6 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
   });
   recordWriteText(agentsMdPath, nextAgentsMd);
 
-  // 3. Sync CLAUDE.md (Claude Code)
   const claudeMdPath = path.join(root, "CLAUDE.md");
   const existingClaudeMd = readText(claudeMdPath, "");
   const claudeBlock = [
@@ -185,7 +221,7 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
     "",
     "## Claude Code Quick Reference",
     "- Canonical rules, stack packs, and PR-gated learned rules live in `AGENTS.md` (imported above) and `.agentic/memory/rules.json`.",
-    "- Skills are available in `.claude/skills/` (`task-to-pr`, `pr-review-learn`, `setup-project`, `memory-curator`).",
+    "- Skills are available in `.claude/skills/` (`setup-project`, `agent-driven-dev`, `task-to-pr`, `pre-commit-review`, `pr-review-learn`, `security-audit`, `memory-curator`).",
     "- When addressing PR review feedback, commit both code fixes and `.agentic/memory/` updates (after running `agentic sync`) on the same PR branch.",
     "",
     compiledLearned.trim()
@@ -195,21 +231,21 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
   });
   recordWriteText(claudeMdPath, nextClaudeMd);
 
-  // 4. Sync skills to .agents/skills (Antigravity, Codex, OpenClaw) and .claude/skills (Claude Code)
   const srcSkillsDir = path.join(toolkitRoot, "core", "skills");
   const agentsSkillsDir = path.join(root, ".agents", "skills");
   const claudeSkillsDir = path.join(root, ".claude", "skills");
   updatedFiles.push(...copyDirRecursive(srcSkillsDir, agentsSkillsDir, { dryRun }));
   updatedFiles.push(...copyDirRecursive(srcSkillsDir, claudeSkillsDir, { dryRun }));
 
-  // 5. Sync hooks to .agentic/hooks/
   const srcHooksDir = path.join(toolkitRoot, "core", "hooks");
   const projectHooksDir = path.join(root, ".agentic", "hooks");
   updatedFiles.push(...copyDirRecursive(srcHooksDir, projectHooksDir, { dryRun }));
 
-  // 6. Sync Native Antigravity Plugin (.agents/plugins/agentic-loop/)
   const agyPluginDir = path.join(root, ".agents", "plugins", "agentic-loop");
-  const agyManifest = readJson(path.join(toolkitRoot, "adapters", "antigravity", "plugin.template.json"));
+  const agyManifest = readJson<Record<string, unknown>>(
+    path.join(toolkitRoot, "adapters", "antigravity", "plugin.template.json"),
+    { name: "agentic-loop" }
+  );
   recordWriteJson(path.join(agyPluginDir, "plugin.json"), agyManifest);
   recordWriteJson(path.join(agyPluginDir, "hooks.json"), buildAntigravityHooksConfig());
   updatedFiles.push(...copyDirRecursive(srcHooksDir, path.join(agyPluginDir, "hooks"), { dryRun }));
@@ -217,18 +253,23 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
     recordWriteJson(path.join(agyPluginDir, "mcp_config.json"), { mcpServers });
   }
 
-  // 7. Sync Claude Code plugin manifest, settings hooks & optional .mcp.json
-  const claudePluginManifest = readJson(path.join(toolkitRoot, "adapters", "claude", "plugin.template.json"));
+  const claudePluginManifest = readJson<Record<string, unknown>>(
+    path.join(toolkitRoot, "adapters", "claude", "plugin.template.json"),
+    { name: "agentic-loop" }
+  );
   recordWriteJson(path.join(root, ".claude-plugin", "plugin.json"), claudePluginManifest);
 
   const claudeSettingsPath = path.join(root, ".claude", "settings.json");
-  const claudeSettingsTemplate = readJson(path.join(toolkitRoot, "adapters", "claude", "settings.template.json"), {});
-  const existingClaudeSettings = readJson(claudeSettingsPath, {});
+  const claudeSettingsTemplate = readJson<ClaudeSettings>(
+    path.join(toolkitRoot, "adapters", "claude", "settings.template.json"),
+    {}
+  );
+  const existingClaudeSettings = readJson<ClaudeSettings>(claudeSettingsPath, {});
   recordWriteJson(claudeSettingsPath, mergeClaudeSettings(existingClaudeSettings, claudeSettingsTemplate));
 
   if (Object.keys(mcpServers).length > 0) {
     const mcpJsonPath = path.join(root, ".mcp.json");
-    const existingMcp = readJson(mcpJsonPath, { mcpServers: {} });
+    const existingMcp = readJson<{ mcpServers?: Record<string, unknown> }>(mcpJsonPath, { mcpServers: {} });
     recordWriteJson(mcpJsonPath, {
       ...existingMcp,
       mcpServers: {
@@ -238,9 +279,6 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
     });
   }
 
-  // 8. Codex CLI config (.codex/config.toml) already synced with specialist profiles by syncAgentDefinitions()
-
-  // 9. Sync GitHub PR template & learning loop workflow (skip at pure multi-repo workspace root without .git)
   if (!isMultiRepoRoot) {
     const prTemplateDest = path.join(root, ".github", "pull_request_template.md");
     if (!fileExists(prTemplateDest) || forceTemplates) {
@@ -259,10 +297,9 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
     }
   }
 
-  // 10. Save toolkit link metadata inside .agentic/config.json
   if (!isToolkitSelf) {
     const agenticConfigPath = path.join(root, ".agentic", "config.json");
-    const existingCfg = readJson(agenticConfigPath, {});
+    const existingCfg = readJson<Record<string, unknown>>(agenticConfigPath, {});
     recordWriteJson(agenticConfigPath, {
       ...existingCfg,
       version: "1.0.0",
@@ -288,24 +325,23 @@ export function syncProject(targetDir, toolkitRoot, options = {}) {
   };
 }
 
-/**
- * Syncs a single repo, OR if targetDir is a multi-repo workspace root,
- * syncs the root workspace and every registered child repository so shared
- * workspace rules (WR-xxx) propagate everywhere.
- */
-export function syncWorkspaceOrProject(targetDir, toolkitRoot, options = {}) {
+export function syncWorkspaceOrProject(
+  targetDir: string,
+  toolkitRoot: string,
+  options: { dryRun?: boolean; force?: boolean } = {}
+): SyncProjectResult {
   const root = path.resolve(targetDir);
   const rootRes = syncProject(root, toolkitRoot, options);
   const wsManifestPath = getWorkspaceManifestPath(root);
   if (!fileExists(wsManifestPath)) {
     return rootRes;
   }
-  const wsManifest = readJson(wsManifestPath, null);
+  const wsManifest = readJson<WorkspaceManifest | null>(wsManifestPath, null);
   if (!wsManifest || wsManifest.mode !== "multi-repo" || !Array.isArray(wsManifest.repos)) {
     return rootRes;
   }
 
-  const childResults = [];
+  const childResults: Array<SyncProjectResult & { name: string; relPath: string }> = [];
   for (const r of wsManifest.repos) {
     const childAbs = path.resolve(root, r.relPath || r.name);
     if (fileExists(childAbs)) {

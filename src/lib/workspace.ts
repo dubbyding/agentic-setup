@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileExists, readJson, toPosixPath, writeJson, writeText } from "./fs-utils.mjs";
+import { fileExists, readJson, toPosixPath, writeJson, writeText } from "./fs-utils.ts";
+import type { ProjectDetection, ProjectManifest, WorkspaceManifest, WorkspaceRepoRef } from "./types.ts";
 
 const SKIP_SCAN_DIRS = new Set([
   ".git",
@@ -20,13 +21,19 @@ const SKIP_SCAN_DIRS = new Set([
   "vendor"
 ]);
 
-export function getWorkspaceManifestPath(targetDir) {
+export function getWorkspaceManifestPath(targetDir: string): string {
   return path.join(path.resolve(targetDir), ".agentic", "workspace.json");
 }
 
-function scanChildGitRepos(rootDir, currentDir = rootDir, depth = 0, maxDepth = 2, found = []) {
+function scanChildGitRepos(
+  rootDir: string,
+  currentDir = rootDir,
+  depth = 0,
+  maxDepth = 2,
+  found: WorkspaceRepoRef[] = []
+): WorkspaceRepoRef[] {
   if (depth > maxDepth) return found;
-  let entries = [];
+  let entries: fs.Dirent[] = [];
   try {
     entries = fs.readdirSync(currentDir, { withFileTypes: true });
   } catch {
@@ -45,7 +52,6 @@ function scanChildGitRepos(rootDir, currentDir = rootDir, depth = 0, maxDepth = 
         relPath: toPosixPath(path.relative(rootDir, fullPath)),
         absPath: fullPath
       });
-      // Do not descend inside an already-found git repo
       continue;
     }
 
@@ -57,17 +63,24 @@ function scanChildGitRepos(rootDir, currentDir = rootDir, depth = 0, maxDepth = 
   return found;
 }
 
-/**
- * Determines whether targetDir is a single-folder/single-repo project
- * or a multi-repo workspace folder containing multiple child repositories.
- */
-export function detectWorkspaceTopology(targetDir, options = {}) {
+export interface DetectTopologyOptions {
+  repos?: string[];
+  forceMultiRepo?: boolean;
+  redetect?: boolean;
+}
+
+export interface WorkspaceTopology {
+  mode: "single" | "multi-repo";
+  root: string;
+  repos: WorkspaceRepoRef[];
+}
+
+export function detectWorkspaceTopology(targetDir: string, options: DetectTopologyOptions = {}): WorkspaceTopology {
   const root = path.resolve(targetDir);
   const manifestPath = getWorkspaceManifestPath(root);
 
-  // Explicit --repos list always forces multi-repo mode
   if (Array.isArray(options.repos) && options.repos.length > 0) {
-    const resolved = options.repos
+    const resolved: WorkspaceRepoRef[] = options.repos
       .map((r) => path.resolve(root, r))
       .filter((abs) => fileExists(abs))
       .map((abs) => ({
@@ -78,11 +91,10 @@ export function detectWorkspaceTopology(targetDir, options = {}) {
     return { mode: "multi-repo", root, repos: resolved };
   }
 
-  // Respect existing workspace manifest unless redetect requested
   if (!options.redetect && fileExists(manifestPath)) {
-    const existing = readJson(manifestPath, null);
+    const existing = readJson<WorkspaceManifest | null>(manifestPath, null);
     if (existing && existing.mode === "multi-repo" && Array.isArray(existing.repos)) {
-      const repos = existing.repos
+      const repos: WorkspaceRepoRef[] = existing.repos
         .map((r) => {
           const abs = path.resolve(root, r.relPath || r.path || r.name);
           return {
@@ -98,7 +110,6 @@ export function detectWorkspaceTopology(targetDir, options = {}) {
     }
   }
 
-  // Standard single-repo folder if .git is at root (unless explicitly forced multi-repo)
   if (fileExists(path.join(root, ".git")) && !options.forceMultiRepo) {
     return { mode: "single", root, repos: [] };
   }
@@ -111,18 +122,14 @@ export function detectWorkspaceTopology(targetDir, options = {}) {
   return { mode: "single", root, repos: [] };
 }
 
-/**
- * Walks up up to 2 ancestor directories from a repo to find if it lives inside
- * a managed multi-repo workspace folder.
- */
-export function findParentWorkspaceRoot(targetDir) {
+export function findParentWorkspaceRoot(targetDir: string): string | null {
   let current = path.resolve(targetDir);
   for (let i = 0; i < 2; i += 1) {
     const parent = path.dirname(current);
     if (!parent || parent === current) break;
     const manifestPath = getWorkspaceManifestPath(parent);
     if (fileExists(manifestPath)) {
-      const cfg = readJson(manifestPath, null);
+      const cfg = readJson<WorkspaceManifest | null>(manifestPath, null);
       if (cfg && cfg.mode === "multi-repo") {
         return parent;
       }
@@ -132,7 +139,27 @@ export function findParentWorkspaceRoot(targetDir) {
   return null;
 }
 
-export function buildMultiRepoSummaryMarkdown(workspaceName, repoResults) {
+export interface MultiRepoChildSummaryInput {
+  name: string;
+  relPath: string;
+  detection?: ProjectDetection;
+  manifest?: ProjectManifest;
+  analysisResult?: {
+    fileCount: number;
+    totalLines: number;
+    testFileCount: number;
+  } | null;
+  prHarvestResult?: {
+    ok: boolean;
+    prsInspected: number;
+    candidateCount: number;
+  };
+}
+
+export function buildMultiRepoSummaryMarkdown(
+  workspaceName: string,
+  repoResults: MultiRepoChildSummaryInput[]
+): string {
   const generatedAt = new Date().toISOString();
   const totalFiles = repoResults.reduce((s, r) => s + (r.analysisResult?.fileCount || 0), 0);
   const totalLines = repoResults.reduce((s, r) => s + (r.analysisResult?.totalLines || 0), 0);
@@ -178,7 +205,7 @@ export function buildMultiRepoSummaryMarkdown(workspaceName, repoResults) {
   return lines.join("\n").trimEnd() + "\n";
 }
 
-export function buildCompactWorkspaceMap(workspaceManifest) {
+export function buildCompactWorkspaceMap(workspaceManifest: WorkspaceManifest | null): string {
   if (!workspaceManifest || workspaceManifest.mode !== "multi-repo" || !Array.isArray(workspaceManifest.repos)) {
     return "";
   }
@@ -198,12 +225,16 @@ export function buildCompactWorkspaceMap(workspaceManifest) {
   return lines.join("\n");
 }
 
-export function saveWorkspaceManifest(rootDir, manifest) {
+export function saveWorkspaceManifest(rootDir: string, manifest: WorkspaceManifest): WorkspaceManifest {
   writeJson(getWorkspaceManifestPath(rootDir), manifest);
   return manifest;
 }
 
-export function writeMultiRepoSummary(rootDir, workspaceName, repoResults) {
+export function writeMultiRepoSummary(
+  rootDir: string,
+  workspaceName: string,
+  repoResults: MultiRepoChildSummaryInput[]
+): string {
   const summaryPath = path.join(path.resolve(rootDir), ".agentic", "context", "CODEBASE_SUMMARY.md");
   const md = buildMultiRepoSummaryMarkdown(workspaceName, repoResults);
   writeText(summaryPath, md);

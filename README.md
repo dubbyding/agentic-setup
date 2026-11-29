@@ -68,7 +68,7 @@ Every task ships through a **GitHub Pull Request** after passing an enforced **P
 ## Prerequisites & Quick Start
 
 ### Requirements
-- **Node.js `>= 20`** (the entire toolkit has **zero external npm dependencies** and runs natively on Windows, macOS, and Linux).
+- **Node.js `>= 22.18`** (written in strict **TypeScript** using erasable syntax so Node runs `src/*.ts` natively with zero runtime dependencies and zero build step; `typescript` is only a devDependency for `npm run typecheck`).
 - **Git** (`git`).
 - **GitHub CLI (`gh`)** installed from https://cli.github.com/ and authenticated via `gh auth login` (required for `gh pr create`, `agentic pr fetch`, and `agentic pr harvest`).
 
@@ -210,7 +210,7 @@ When working inside a child repo of a multi-repo workspace, `agentic sync` and `
 
 ## How Agent-Driven Development (ADD) & Harness Model Routing Work
 
-Instead of one crowded conversation doing research, architecture, coding, UI, testing, and review, the setup ships a **6-agent specialist roster** ([core/agents/roster.json](./core/agents/roster.json)) mapped to **4 abstract capability tiers** ([core/agents/harness-models.json](./core/agents/harness-models.json)):
+Instead of one crowded conversation doing research, architecture, coding, UI, testing, security auditing, and review, the setup ships a **7-agent specialist roster** ([core/agents/roster.json](./core/agents/roster.json)) mapped to **4 abstract capability tiers** ([core/agents/harness-models.json](./core/agents/harness-models.json)):
 
 | Agent | Task Scope | Write | Tier | Antigravity | Claude Code | Codex CLI | OpenClaw / Hermes |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
@@ -219,6 +219,7 @@ Instead of one crowded conversation doing research, architecture, coding, UI, te
 | `implementer` | Scoped backend/API/CLI/library coding | Yes | `coding-primary` | `inherit` | `sonnet` | `inherit (medium)` | `primary-coding` / `coding` |
 | `ui-specialist` | Frontend UI/UX & accessibility (`ui-ux-pro-max`) | Yes | `coding-primary` | `inherit` | `sonnet` | `inherit (medium)` | `primary-coding` / `coding` |
 | `verifier-tester` | Lint, typecheck, tests & regression tests (`GR-003`) | Yes | `fast-worker` | `flash` | `sonnet` | `inherit (low)` | `fast-default` / `fast` |
+| `security-auditor` | On-demand OWASP/SAST/CVE/secrets audit (read-only) | No | `reasoning-heavy` | `pro` | `opus` | `inherit (high)` | `primary-reasoning` / `reasoning` |
 | `pr-reviewer-learner` | Pre-commit review gate & PR-gated learning | Yes | `reasoning-heavy` | `pro` | `opus` | `inherit (high)` | `primary-reasoning` / `reasoning` |
 
 ### Native Per-Harness Output Generated on `agentic sync`
@@ -291,7 +292,13 @@ Small repos (`< 50` files) rely on `CODEBASE_SUMMARY.md` with zero MCP schema ov
 - **`gitnexus-graph`** *(opt-in for personal/non-commercial repos)* — Uses `npx gitnexus analyze` + `gitnexus mcp` (`query`, `context`, `impact`, `trace`, `detect_changes`). *Note: PolyForm Noncommercial license; run `agentic sync` after `gitnexus analyze` so managed blocks stay intact.*
 - **`serena-lsp`** *(opt-in)* — Uses `oraios/serena` live Language Server Protocol via `uvx` for compiler-accurate symbol references and surgical symbol-level editing.
 
-### 3. Built-In Stack Packs & Optional MCP Servers
+### 3. Open-Source Security Audit MCPs & Skills (For User Projects)
+Paired with the on-demand **`security-auditor`** specialist agent and **`security-audit`** skill so any user project can run local, open-source security audits:
+- **`openaudit-security-mcp`** (`npx -y @openaudit/cli mcp`, auto-recommended for backend/auth/payments repos) — open-source multi-scanner MCP combining **Semgrep (SAST)** + **Trivy (CVE/IaC)** + **Gitleaks (secrets)**.
+- **`semgrep-security-mcp`** (`uvx semgrep-mcp`) — official open-source Semgrep SAST MCP across 15+ languages.
+- **`trailofbits-security`** (`trailofbits/skills`, auto-recommended for auth/payments repos) — open-source Trail of Bits security auditing skills (installable via `agentic plugins install trailofbits-security`).
+
+### 4. Built-In Stack Packs & Optional MCP Servers
 - **Stack Packs**: `core-github-loop`, `typescript-node` (optional `context7` MCP), `frontend-browser-qa` (optional `playwright` MCP), `python-engineering`, `database-safety`, `containers-infra`, `systems-go-rust`.
 - **Optional MCPs** (`github`, `context7`, `playwright`, code-graph MCPs) stay off by default (`"enableOptionalMcp": false` in `.agentic/plugins.manifest.json`) so repos without tokens/binaries never fail; set `"enableOptionalMcp": true` or add servers under `"customMcpServers"` and run `agentic sync` to generate both Antigravity's `mcp_config.json` and Claude's `.mcp.json`.
 
@@ -315,11 +322,12 @@ Small repos (`< 50` files) rely on `CODEBASE_SUMMARY.md` with zero MCP schema ov
 
 ### Canonical Skills Included (Synced to All 5 Harnesses)
 1. **`setup-project`** (`core/skills/setup-project/SKILL.md`): Single/multi-repo onboarding, full codebase audit, historical PR harvest, live dynamic plugin/MCP discovery, and initial setup PR.
-2. **`agent-driven-dev`** (`core/skills/agent-driven-dev/SKILL.md`): 6-agent specialist pipeline routed to connected harness models.
+2. **`agent-driven-dev`** (`core/skills/agent-driven-dev/SKILL.md`): 7-agent specialist pipeline routed to connected harness models.
 3. **`task-to-pr`** (`core/skills/task-to-pr/SKILL.md`): End-to-end feature/bugfix delivery -> verification -> `pre-commit-review` -> GitHub PR.
 4. **`pre-commit-review`** (`core/skills/pre-commit-review/SKILL.md`): Mandatory 7-standard diff audit & Blocker/Major/Minor findings gate before commit and PR.
-5. **`pr-review-learn`** (`core/skills/pr-review-learn/SKILL.md`): Fetch PR review comments -> fix code -> propose durable learned rules in the same PR -> sync & comment summary.
-6. **`memory-curator`** (`core/skills/memory-curator/SKILL.md`): Deduplicate rules, keep `AGENTS.md` under 24 KB, extract dense domains into topic skills, and promote universal rules globally.
+5. **`security-audit`** (`core/skills/security-audit/SKILL.md`): On-demand OWASP/SAST/CVE/secrets/IaC audit using `security-auditor` and open-source security MCPs/skills (OpenAudit, Semgrep, Trivy, Gitleaks, Trail of Bits).
+6. **`pr-review-learn`** (`core/skills/pr-review-learn/SKILL.md`): Fetch PR review comments -> fix code -> propose durable learned rules in the same PR -> sync & comment summary.
+7. **`memory-curator`** (`core/skills/memory-curator/SKILL.md`): Deduplicate rules, keep `AGENTS.md` under 24 KB, extract dense domains into topic skills, and promote universal rules globally.
 
 ---
 

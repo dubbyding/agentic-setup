@@ -5,7 +5,7 @@
 
 ## Claude Code Quick Reference
 - Canonical rules, stack packs, and PR-gated learned rules live in `AGENTS.md` (imported above) and `.agentic/memory/rules.json`.
-- Skills are available in `.claude/skills/` (`task-to-pr`, `pr-review-learn`, `setup-project`, `memory-curator`).
+- Skills are available in `.claude/skills/` (`setup-project`, `agent-driven-dev`, `task-to-pr`, `pre-commit-review`, `pr-review-learn`, `security-audit`, `memory-curator`).
 - When addressing PR review feedback, commit both code fixes and `.agentic/memory/` updates (after running `agentic sync`) on the same PR branch.
 
 ## Learned Rules (From Past PR Reviews)

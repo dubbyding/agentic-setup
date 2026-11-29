@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "plugins": [
     {
       "id": "core-github-loop",
@@ -9,7 +9,7 @@
       "alwaysRecommend": true,
       "matchStacks": [],
       "matchTools": ["github"],
-      "skills": ["task-to-pr", "pr-review-learn", "pre-commit-review", "setup-project", "memory-curator", "agent-driven-dev"],
+      "skills": ["task-to-pr", "pr-review-learn", "pre-commit-review", "security-audit", "setup-project", "memory-curator", "agent-driven-dev"],
       "mcpServers": {
         "github": {
           "command": "npx",
@@ -170,6 +170,72 @@
       },
       "rules": [
         "Prefer LSP symbol lookup (`find_symbol`, `find_referencing_symbols`) over reading entire large source files."
+      ]
+    },
+    {
+      "id": "openaudit-security-mcp",
+      "name": "OpenAudit Security MCP (Semgrep + Trivy + Gitleaks — Open Source)",
+      "description": "Open-source local multi-scanner security MCP combining Semgrep (SAST), Trivy (CVE/IaC), and Gitleaks (secrets) for on-demand security audits in user repos.",
+      "kind": "security-audit-mcp",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": ["node-backend", "fastapi", "django"],
+      "matchTools": ["auth", "payments"],
+      "mcpServers": {
+        "openaudit": {
+          "command": "npx",
+          "args": ["-y", "@openaudit/cli", "mcp"],
+          "optional": true,
+          "note": "Open-source multi-scanner MCP (Semgrep + Trivy + Gitleaks). Set enableOptionalMcp: true to activate."
+        }
+      },
+      "rules": [
+        "For auth, payment, permission, or public API changes, invoke the `security-auditor` agent and `security-audit` skill before merging."
+      ]
+    },
+    {
+      "id": "semgrep-security-mcp",
+      "name": "Semgrep SAST MCP Server (Open Source)",
+      "description": "Official open-source Semgrep MCP server for OWASP Top 10 SAST, injection, and IaC scanning across 15+ languages via `uvx`.",
+      "kind": "security-audit-mcp",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": [],
+      "mcpServers": {
+        "semgrep": {
+          "command": "uvx",
+          "args": ["semgrep-mcp"],
+          "optional": true,
+          "note": "Open-source Semgrep SAST MCP server via uvx. Set enableOptionalMcp: true to activate."
+        }
+      },
+      "rules": [
+        "Run Semgrep SAST scan via MCP when auditing new endpoints, parsers, or shell/database helpers."
+      ]
+    },
+    {
+      "id": "trailofbits-security",
+      "name": "Trail of Bits Security Audit Skills (trailofbits/skills — Open Source)",
+      "description": "Open-source security auditing skill collection from Trail of Bits (Semgrep/CodeQL static analysis, SARIF triage, supply-chain and vulnerability auditing).",
+      "kind": "external-skill-pack",
+      "alwaysRecommend": false,
+      "matchStacks": [],
+      "matchFrameworks": [],
+      "matchTools": ["auth", "payments"],
+      "repository": "https://github.com/trailofbits/skills.git",
+      "install": {
+        "strategy": "git-skill-sync",
+        "repoUrl": "https://github.com/trailofbits/skills.git",
+        "skillFolderName": "trailofbits-security",
+        "claudeMarketplace": [
+          "claude plugin marketplace add trailofbits/skills",
+          "claude plugin install static-analysis@trailofbits"
+        ]
+      },
+      "mcpServers": {},
+      "rules": [
+        "Use Trail of Bits static-analysis checklists when running deep security audits on sensitive modules."
       ]
     },
     {

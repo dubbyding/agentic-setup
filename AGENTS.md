@@ -59,11 +59,13 @@ If a learned rule applies to **all** of the user's projects (not just this repo)
 
 ## Project Stack & Active Capability Packs
 
-- **Detected Stacks**: javascript
+- **Detected Stacks**: javascript, typescript
 - **Frameworks**: none detected
 - **Enabled Packs**: `core-github-loop`, `superpowers`, `typescript-node`
 - **Verification Commands** (run before opening/updating PRs):
+  - `npm run typecheck`
   - `npm test`
+  - `npm run build`
 
 ### Active Stack Rules
 - _(superpowers)_ For non-trivial tasks, plan before editing, prefer TDD (write failing test first), and systematically verify root causes when debugging.
@@ -82,23 +84,24 @@ _Each role owns a dedicated phase and routes to the model tier connected in your
 | `ui-specialist` | Frontend & UI/UX Specialist | Yes | `inherit` | `sonnet` | `inherit (medium)` | `primary-coding` / `coding` |
 | `verifier-tester` | Verification, QA & Regression Tester | Yes | `flash` | `sonnet` | `inherit (low)` | `fast-default` / `fast` |
 | `pr-reviewer-learner` | Pre-PR Reviewer & Learning Loop Curator | Yes | `pro` | `opus` | `inherit (high)` | `primary-reasoning` / `reasoning` |
+| `security-auditor` | Security Auditor & Vulnerability Reviewer | No | `pro` | `opus` | `inherit (high)` | `primary-reasoning` / `reasoning` |
 
 ## Codebase Map & Summary
 
-_Full file-by-file inventory: `.agentic/context/CODEBASE_SUMMARY.md` (36 files, 6356 lines, 1 test files)._
-- **Languages**: javascript (20), json (9), yaml (4), toml (1), powershell (1), shell (1)
-- **Conventions**: Module style: ES Modules (`import`/`export`); Test layout: *.test.* (1 test file(s))
+_Full file-by-file inventory: `.agentic/context/CODEBASE_SUMMARY.md` (39 files, 7330 lines, 1 test files)._
+- **Languages**: typescript (17), json (10), javascript (5), yaml (4), toml (1), powershell (1)
+- **Conventions**: TypeScript compiler config present; Module style: ES Modules (`import`/`export`); Test layout: *.test.* (1 test file(s))
 - **Key Directories**:
-  - `src/lib/`: 13 files (javascript)
+  - `src/lib/`: 14 files (typescript)
   - `core/hooks/`: 4 files (javascript)
-  - `/`: 3 files (json, powershell, shell)
+  - `/`: 4 files (json, powershell, shell)
   - `adapters/claude/`: 2 files (json)
   - `adapters/hermes/`: 2 files (yaml)
+  - `bin/`: 2 files (javascript, typescript)
   - `core/agents/`: 2 files (json)
   - `.github/workflows/`: 1 files (yaml)
   - `adapters/antigravity/`: 1 files (json)
   - `adapters/codex/`: 1 files (toml)
-  - `adapters/openclaw/`: 1 files (json)
 
 ## Learned Rules (From Past PR Reviews)
 

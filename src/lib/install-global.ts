@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { resolveAgentRoster } from "./agents.mjs";
+import { resolveAgentRoster } from "./agents.ts";
 import {
   copyDirRecursive,
   readJson,
@@ -8,18 +8,29 @@ import {
   upsertManagedBlock,
   writeJson,
   writeText
-} from "./fs-utils.mjs";
-import { compileLearnedRulesMarkdown, getGlobalMemoryPaths, loadMemoryStore } from "./memory.mjs";
+} from "./fs-utils.ts";
+import { compileLearnedRulesMarkdown, getGlobalMemoryPaths, loadMemoryStore } from "./memory.ts";
 
-const ALL_TARGETS = ["antigravity", "claude", "codex", "openclaw", "hermes"];
+const ALL_TARGETS = ["antigravity", "claude", "codex", "openclaw", "hermes"] as const;
 
-export function installGlobal(toolkitRoot, options = {}) {
+export interface InstallGlobalResult {
+  homeDir: string;
+  dryRun: boolean;
+  targets: string[];
+  globalRuleCount: number;
+  installed: Array<{ target: string; destination: string; fileCount: number }>;
+}
+
+export function installGlobal(
+  toolkitRoot: string,
+  options: { homeDir?: string; dryRun?: boolean; targets?: string[] } = {}
+): InstallGlobalResult {
   const homeDir = options.homeDir ? path.resolve(options.homeDir) : os.homedir();
   const dryRun = Boolean(options.dryRun);
   const requestedTargets =
     Array.isArray(options.targets) && options.targets.length > 0
       ? options.targets.map((t) => t.toLowerCase())
-      : ALL_TARGETS;
+      : [...ALL_TARGETS];
 
   const srcSkillsDir = path.join(toolkitRoot, "core", "skills");
   const srcHooksDir = path.join(toolkitRoot, "core", "hooks");
@@ -39,14 +50,14 @@ export function installGlobal(toolkitRoot, options = {}) {
     `Central Agentic Toolkit Path: \`${path.resolve(toolkitRoot)}\``
   ].join("\n\n");
 
-  const installed = [];
+  const installed: Array<{ target: string; destination: string; fileCount: number }> = [];
 
-  const doCopy = (src, dest, label) => {
+  const doCopy = (src: string, dest: string, label: string): void => {
     const files = copyDirRecursive(src, dest, { dryRun });
     installed.push({ target: label, destination: dest, fileCount: files.length });
   };
 
-  const doUpsertMd = (filePath, blockId, header, label) => {
+  const doUpsertMd = (filePath: string, blockId: string, header: string, label: string): void => {
     const existing = readText(filePath, "");
     const next = upsertManagedBlock(existing, blockId, sharedGlobalInstructions, {
       defaultHeader: header
@@ -55,7 +66,6 @@ export function installGlobal(toolkitRoot, options = {}) {
     installed.push({ target: label, destination: filePath, fileCount: 1 });
   };
 
-  // 1. Antigravity (~/.gemini/config/)
   if (requestedTargets.includes("antigravity")) {
     const agySkills = path.join(homeDir, ".gemini", "config", "skills");
     const agyPluginDir = path.join(homeDir, ".gemini", "config", "plugins", "agentic-loop");
@@ -64,7 +74,10 @@ export function installGlobal(toolkitRoot, options = {}) {
     if (!dryRun) {
       writeJson(
         path.join(agyPluginDir, "plugin.json"),
-        readJson(path.join(toolkitRoot, "adapters", "antigravity", "plugin.template.json"))
+        readJson<Record<string, unknown>>(
+          path.join(toolkitRoot, "adapters", "antigravity", "plugin.template.json"),
+          { name: "agentic-loop" }
+        )
       );
       writeJson(path.join(agyPluginDir, "hooks.json"), {
         "agentic-learning-loop": {
@@ -94,12 +107,12 @@ export function installGlobal(toolkitRoot, options = {}) {
     installed.push({ target: "antigravity:plugin", destination: agyPluginDir, fileCount: 3 });
   }
 
-  // 2. Claude Code (~/.claude/)
   if (requestedTargets.includes("claude")) {
     doCopy(srcSkillsDir, path.join(homeDir, ".claude", "skills"), "claude:skills");
     const resolvedRoster = resolveAgentRoster(toolkitRoot, toolkitRoot);
+    const enabledAgents = resolvedRoster.agents.filter((a) => a.enabled);
     if (!dryRun) {
-      for (const agent of resolvedRoster.agents.filter((a) => a.enabled)) {
+      for (const agent of enabledAgents) {
         const modelLine = agent.models.claude && agent.models.claude !== "inherit" ? `model: ${agent.models.claude}\n` : "";
         const toolsLine = agent.tools?.claude ? `tools: ${agent.tools.claude}\n` : "";
         const body = `---\nname: ${agent.id}\ndescription: "${agent.whenToUse.replace(/"/g, '\\"')}"\n${modelLine}${toolsLine}---\n\n# ${agent.role}\n\n${agent.instructions.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n`;
@@ -109,7 +122,7 @@ export function installGlobal(toolkitRoot, options = {}) {
     installed.push({
       target: "claude:agents",
       destination: path.join(homeDir, ".claude", "agents"),
-      fileCount: resolvedRoster.agents.filter((a) => a.enabled).length
+      fileCount: enabledAgents.length
     });
     doUpsertMd(
       path.join(homeDir, ".claude", "CLAUDE.md"),
@@ -119,7 +132,6 @@ export function installGlobal(toolkitRoot, options = {}) {
     );
   }
 
-  // 3. OpenAI Codex CLI (~/.codex/ + ~/.agents/skills/) & OpenClaw (~/.agents/skills/)
   if (requestedTargets.includes("codex") || requestedTargets.includes("openclaw")) {
     doCopy(srcSkillsDir, path.join(homeDir, ".agents", "skills"), "shared:~/.agents/skills");
   }
@@ -139,7 +151,6 @@ export function installGlobal(toolkitRoot, options = {}) {
     );
   }
 
-  // 4. Hermes Agent (~/.hermes/skills/ + adapter snippets)
   if (requestedTargets.includes("hermes")) {
     doCopy(srcSkillsDir, path.join(homeDir, ".hermes", "skills"), "hermes:skills");
     doCopy(

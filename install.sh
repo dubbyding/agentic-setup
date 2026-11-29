@@ -23,11 +23,11 @@ log() { printf "[agentic-setup] %s\n" "$*"; }
 err() { printf "[agentic-setup] ERROR: %s\n" "$*" >&2; exit 1; }
 
 command -v git >/dev/null 2>&1 || err "git is required but was not found in PATH."
-command -v node >/dev/null 2>&1 || err "Node.js (>= 20) is required. Install from https://nodejs.org/"
+command -v node >/dev/null 2>&1 || err "Node.js (>= 22.18) is required. Install from https://nodejs.org/"
 
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
-if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-  err "Node.js >= 20 is required (found $(node --version))."
+if [ "${NODE_MAJOR:-0}" -lt 22 ]; then
+  err "Node.js >= 22.18 is required for native TypeScript execution (found $(node --version))."
 fi
 
 if [ -d "$INSTALL_DIR/.git" ]; then

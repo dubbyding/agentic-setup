@@ -21,7 +21,8 @@ Instead of having a single monolithic agent do research, architecture, coding, U
 | 3a | `implementer` | `coding-primary` | Implement backend/API/CLI/library changes on `agent/<slug>` branch. |
 | 3b | `ui-specialist` | `coding-primary` | Implement frontend/UI/design-system work (with `ui-ux-pro-max` when enabled). Run in parallel with `implementer` when interfaces are agreed! |
 | 4 | `verifier-tester` | `fast-worker` | Run lint, typecheck, tests, build; add regression tests (`GR-003`) for bugfixes/edge cases. |
-| 5 | `pr-reviewer-learner` | `reasoning-heavy` | **Pre-Commit Gate**: run `agentic review` and audit full `git diff` for standards, security, edge cases & Learned Rules before committing; loop findings back to `implementer`/`verifier-tester` until clean. On human PR reviews, run `pr-review-learn`. |
+| 5 (on-demand) | `security-auditor` | `reasoning-heavy` | **Security Audit** (read-only): invoke when asked for a security audit or on auth/payments/API/release changes (`security-audit` skill + OpenAudit/Semgrep/Trivy/Trail of Bits). |
+| 6 | `pr-reviewer-learner` | `reasoning-heavy` | **Pre-Commit Gate**: run `agentic review` and audit full `git diff` for standards, security, edge cases & Learned Rules before committing; loop findings back to `implementer`/`verifier-tester` until clean. On human PR reviews, run `pr-review-learn`. |
 
 *(For trivial 1–2 line edits, you may skip formal subagent fan-out and run `task-to-pr` directly.)*
 

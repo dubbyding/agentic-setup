@@ -1,19 +1,33 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeCodebase } from "./analyze.mjs";
-import { ensureDir, fileExists, readText, toPosixPath, writeJson } from "./fs-utils.mjs";
-import { loadMergedRules, queryRules } from "./memory.mjs";
+import { analyzeCodebase } from "./analyze.ts";
+import { ensureDir, fileExists, readText, toPosixPath, writeJson } from "./fs-utils.ts";
+import { loadMergedRules, queryRules } from "./memory.ts";
+import type { ReviewFinding } from "./types.ts";
 
 const SECRET_PATTERNS = [
   { id: "secret-private-key", label: "Private key block", regex: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/ },
   { id: "secret-github-token", label: "GitHub token", regex: /\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\b/ },
   { id: "secret-aws-key", label: "AWS access key ID", regex: /\bAKIA[0-9A-Z]{16}\b/ },
   { id: "secret-openai-key", label: "OpenAI/Anthropic API key", regex: /\b(?:sk-[A-Za-z0-9]{24,}|sk-ant-[A-Za-z0-9\-_]{20,})\b/ },
-  { id: "secret-generic-assignment", label: "Hardcoded secret assignment", regex: /\b(?:api_key|apiKey|secret_key|secretKey|access_token|private_key)\s*[:=]\s*["'][A-Za-z0-9_\-]{16,}["']/ }
-];
+  {
+    id: "secret-generic-assignment",
+    label: "Hardcoded secret assignment",
+    regex: /\b(?:api_key|apiKey|secret_key|secretKey|access_token|private_key)\s*[:=]\s*["'][A-Za-z0-9_\-]{16,}["']/
+  }
+] as const;
 
-const STANDARD_CHECKS = [
+interface StandardCheck {
+  id: string;
+  severity: "blocker" | "warning";
+  label: string;
+  codeOnly?: boolean;
+  extensions?: string[];
+  regex: RegExp;
+}
+
+const STANDARD_CHECKS: StandardCheck[] = [
   {
     id: "merge-conflict-marker",
     severity: "blocker",
@@ -48,11 +62,11 @@ const CODE_EXTS = new Set([
   ".py", ".go", ".rs", ".java", ".kt", ".cs", ".rb", ".php", ".vue", ".svelte"
 ]);
 
-function isTestPath(relPath) {
+function isTestPath(relPath: string): boolean {
   return /(^|\/)(__tests__|tests?|specs?)\//i.test(relPath) || /\.(test|spec)\.[^.]+$/i.test(relPath);
 }
 
-function tryGit(args, cwd) {
+function tryGit(args: string[], cwd: string): { ok: true; stdout: string } | { ok: false; error: string } {
   try {
     const out = execFileSync("git", args, {
       cwd,
@@ -60,12 +74,13 @@ function tryGit(args, cwd) {
       stdio: ["ignore", "pipe", "pipe"]
     });
     return { ok: true, stdout: out.trim() };
-  } catch (err) {
-    return { ok: false, error: err.stderr ? String(err.stderr).trim() : err.message };
+  } catch (err: unknown) {
+    const e = err as { stderr?: Buffer | string; message?: string };
+    return { ok: false, error: e.stderr ? String(e.stderr).trim() : String(e.message || err) };
   }
 }
 
-function getChangedFilesFromGit(root) {
+function getChangedFilesFromGit(root: string): { isGitRepo: boolean; branch: string | null; files: string[] } {
   const isRepo = tryGit(["rev-parse", "--is-inside-work-tree"], root);
   if (!isRepo.ok || isRepo.stdout !== "true") {
     return { isGitRepo: false, branch: null, files: [] };
@@ -75,7 +90,7 @@ function getChangedFilesFromGit(root) {
   const branch = branchRes.ok ? branchRes.stdout : null;
 
   const statusRes = tryGit(["status", "--porcelain"], root);
-  const changed = new Set();
+  const changed = new Set<string>();
 
   if (statusRes.ok && statusRes.stdout) {
     for (const line of statusRes.stdout.split(/\r?\n/)) {
@@ -87,7 +102,6 @@ function getChangedFilesFromGit(root) {
     }
   }
 
-  // Also include files committed on current feature branch ahead of main/master if working tree is clean
   if (changed.size === 0 && branch && !["main", "master"].includes(branch)) {
     for (const base of ["main", "master", "origin/main", "origin/master"]) {
       const diffRes = tryGit(["diff", "--name-only", `${base}...HEAD`], root);
@@ -107,12 +121,12 @@ function getChangedFilesFromGit(root) {
   };
 }
 
-function scanFileForFindings(root, relPath) {
+function scanFileForFindings(root: string, relPath: string): ReviewFinding[] {
   const fullPath = path.join(root, relPath);
   const ext = path.extname(relPath).toLowerCase();
   const isCode = CODE_EXTS.has(ext);
   const isTest = isTestPath(relPath);
-  const findings = [];
+  const findings: ReviewFinding[] = [];
 
   if (/(^|\/)\.env(?:\..+)?$/i.test(relPath) && !/\.env\.(example|sample|template)$/i.test(relPath)) {
     findings.push({
@@ -125,7 +139,7 @@ function scanFileForFindings(root, relPath) {
     return findings;
   }
 
-  let stat;
+  let stat: fs.Stats;
   try {
     stat = fs.statSync(fullPath);
   } catch {
@@ -140,8 +154,8 @@ function scanFileForFindings(root, relPath) {
     const line = lines[i];
     const lineNum = i + 1;
 
-    // Skip secret/pattern self-definitions inside review engine or test fixtures
-    const isReviewSelfOrTest = relPath.endsWith("src/lib/review.mjs") || isTest;
+    const isReviewSelfOrTest =
+      relPath.endsWith("src/lib/review.ts") || relPath.endsWith("src/lib/review.mjs") || isTest;
 
     if (!isReviewSelfOrTest) {
       for (const pat of SECRET_PATTERNS) {
@@ -173,8 +187,7 @@ function scanFileForFindings(root, relPath) {
     }
   }
 
-  // Flag suspicious silent empty catch blocks (catch {} or catch (e) {}) without any comment in source code
-  if (isCode && !isTest && !relPath.endsWith("src/lib/review.mjs")) {
+  if (isCode && !isTest && !relPath.endsWith("src/lib/review.ts") && !relPath.endsWith("src/lib/review.mjs")) {
     for (let i = 0; i < lines.length; i += 1) {
       if (/\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/.test(lines[i])) {
         findings.push({
@@ -182,7 +195,8 @@ function scanFileForFindings(root, relPath) {
           ruleId: "empty-catch-block",
           file: relPath,
           line: i + 1,
-          message: "Empty catch block swallows errors silently; log, handle, or add an explicit comment explaining why ignoring is safe."
+          message:
+            "Empty catch block swallows errors silently; log, handle, or add an explicit comment explaining why ignoring is safe."
         });
       }
     }
@@ -191,19 +205,41 @@ function scanFileForFindings(root, relPath) {
   return findings;
 }
 
-/**
- * Runs an automated pre-commit code review checking standards, secrets, branch hygiene,
- * test coverage, AGENTS.md budget, and applicable Learned Rules for every changed file.
- */
-export function runPreCommitReview(targetDir, toolkitRoot, options = {}) {
+export interface PreCommitReviewReport {
+  ok: boolean;
+  root: string;
+  reviewedAt: string;
+  reviewScope: string;
+  branch: string | null;
+  filesReviewedCount: number;
+  filesReviewed: string[];
+  summary: {
+    blockers: number;
+    warnings: number;
+    applicableLearnedRules: number;
+  };
+  findings: ReviewFinding[];
+  applicableRules: Array<{
+    id: string;
+    category: string;
+    title: string;
+    rule: string;
+    scope: string[];
+  }>;
+}
+
+export function runPreCommitReview(
+  targetDir: string,
+  toolkitRoot: string,
+  options: { all?: boolean; dryRun?: boolean } = {}
+): PreCommitReviewReport {
   const root = path.resolve(targetDir);
   const scanAll = Boolean(options.all);
   const dryRun = Boolean(options.dryRun);
-  const findings = [];
+  const findings: ReviewFinding[] = [];
 
   const gitInfo = getChangedFilesFromGit(root);
 
-  // 1. Branch safety check (GR-001)
   if (gitInfo.isGitRepo && (gitInfo.branch === "main" || gitInfo.branch === "master")) {
     findings.push({
       severity: "blocker",
@@ -214,7 +250,6 @@ export function runPreCommitReview(targetDir, toolkitRoot, options = {}) {
     });
   }
 
-  // 2. Determine files to review (changed files in git, or full codebase when --all / non-git)
   let filesToReview = gitInfo.files;
   let reviewScope = "git-diff";
   if (scanAll || !gitInfo.isGitRepo || filesToReview.length === 0) {
@@ -223,12 +258,10 @@ export function runPreCommitReview(targetDir, toolkitRoot, options = {}) {
     reviewScope = scanAll ? "full-codebase" : !gitInfo.isGitRepo ? "non-git-codebase" : "clean-tree-full-scan";
   }
 
-  // 3. Run file-level security & standards checks
   for (const relPath of filesToReview) {
     findings.push(...scanFileForFindings(root, relPath));
   }
 
-  // 4. Regression test coverage check (GR-003) on diff reviews
   if (reviewScope === "git-diff" && filesToReview.length > 0) {
     const touchedProdCode = filesToReview.filter(
       (f) => CODE_EXTS.has(path.extname(f).toLowerCase()) && !isTestPath(f)
@@ -245,7 +278,6 @@ export function runPreCommitReview(targetDir, toolkitRoot, options = {}) {
     }
   }
 
-  // 5. AGENTS.md context budget & memory sync check
   const agentsMdPath = path.join(root, "AGENTS.md");
   if (fileExists(agentsMdPath)) {
     const bytes = Buffer.byteLength(readText(agentsMdPath), "utf8");
@@ -282,17 +314,14 @@ export function runPreCommitReview(targetDir, toolkitRoot, options = {}) {
     });
   }
 
-  // 6. Query applicable Learned Rules for all reviewed files
   const merged = loadMergedRules(root, toolkitRoot);
   const applicableRules =
-    filesToReview.length > 0
-      ? queryRules(merged.allActive, { paths: filesToReview })
-      : merged.allActive;
+    filesToReview.length > 0 ? queryRules(merged.allActive, { paths: filesToReview }) : merged.allActive;
 
   const blockers = findings.filter((f) => f.severity === "blocker");
   const warnings = findings.filter((f) => f.severity === "warning");
 
-  const report = {
+  const report: PreCommitReviewReport = {
     ok: blockers.length === 0,
     root,
     reviewedAt: new Date().toISOString(),

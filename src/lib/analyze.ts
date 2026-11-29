@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ensureDir, fileExists, readText, toPosixPath, writeJson, writeText } from "./fs-utils.mjs";
+import { ensureDir, fileExists, readText, toPosixPath, writeJson, writeText } from "./fs-utils.ts";
+import type { CodebaseIndex, CodeFileEntry, DirectorySummary } from "./types.ts";
 
 const IGNORED_DIRS = new Set([
   ".git",
@@ -43,7 +44,7 @@ const IGNORED_FILES = new Set([
   "go.sum"
 ]);
 
-const CODE_EXTENSIONS = new Map([
+const CODE_EXTENSIONS = new Map<string, string>([
   [".js", "javascript"],
   [".mjs", "javascript"],
   [".cjs", "javascript"],
@@ -84,14 +85,13 @@ const CODE_EXTENSIONS = new Map([
 
 const MAX_FILE_READ_BYTES = 256 * 1024;
 
-function isTestFile(relPath) {
+function isTestFile(relPath: string): boolean {
   return /(^|\/)(__tests__|tests?|specs?)\//i.test(relPath) || /\.(test|spec)\.[^.]+$/i.test(relPath);
 }
 
-function extractLeadingDoc(content) {
+function extractLeadingDoc(content: string): string {
   const trimmed = content.replace(/^#!.*\r?\n/, "").trimStart();
 
-  // JSDoc or block comment /* ... */
   const blockMatch = trimmed.match(/^\/\*\*?([\s\S]*?)\*\//);
   if (blockMatch) {
     const cleaned = blockMatch[1]
@@ -103,7 +103,6 @@ function extractLeadingDoc(content) {
     if (cleaned) return cleaned.slice(0, 180);
   }
 
-  // Python docstring """...""" or '''...'''
   const pyDocMatch = trimmed.match(/^(?:"""([\s\S]*?)"""|'''([\s\S]*?)''')/);
   if (pyDocMatch) {
     const cleaned = (pyDocMatch[1] || pyDocMatch[2] || "")
@@ -115,8 +114,7 @@ function extractLeadingDoc(content) {
     if (cleaned) return cleaned.slice(0, 180);
   }
 
-  // Leading // or # comments
-  const lineComments = [];
+  const lineComments: string[] = [];
   for (const line of trimmed.split(/\r?\n/).slice(0, 5)) {
     const m = line.match(/^\s*(?:\/\/|#)\s?(.*)$/);
     if (m && m[1].trim()) {
@@ -132,9 +130,9 @@ function extractLeadingDoc(content) {
   return "";
 }
 
-function extractSymbolsAndImports(content, lang) {
-  const symbols = new Set();
-  const imports = new Set();
+function extractSymbolsAndImports(content: string, lang: string): { symbols: string[]; imports: string[] } {
+  const symbols = new Set<string>();
+  const imports = new Set<string>();
 
   if (lang === "javascript" || lang === "typescript" || lang === "vue" || lang === "svelte") {
     for (const m of content.matchAll(
@@ -148,7 +146,6 @@ function extractSymbolsAndImports(content, lang) {
     for (const m of content.matchAll(/(?:import\s+[\s\S]*?\s+from\s+|require\s*\(\s*)["']([^"']+)["']/g)) {
       imports.add(m[1]);
     }
-    // Express/Fastify/Hono/Next route hints
     for (const m of content.matchAll(/\b(?:app|router)\.(get|post|put|patch|delete)\s*\(\s*["']([^"']+)["']/gi)) {
       symbols.add(`${m[1].toUpperCase()} ${m[2]}`);
     }
@@ -193,10 +190,10 @@ function extractSymbolsAndImports(content, lang) {
   };
 }
 
-function detectConventions(root, files) {
-  const conventions = [];
+function detectConventions(root: string, files: CodeFileEntry[]): string[] {
+  const conventions: string[] = [];
 
-  const configChecks = [
+  const configChecks: [string, string][] = [
     [".eslintrc", "ESLint configured"],
     [".eslintrc.json", "ESLint configured"],
     ["eslint.config.js", "ESLint flat config"],
@@ -218,7 +215,7 @@ function detectConventions(root, files) {
 
   const jsFiles = files.filter((f) => f.language === "javascript" || f.language === "typescript");
   if (jsFiles.length > 0) {
-    const mjsCount = jsFiles.filter((f) => f.path.endsWith(".mjs")).length;
+    const mjsCount = jsFiles.filter((f) => f.path.endsWith(".mjs") || f.path.endsWith(".ts")).length;
     const esmImports = jsFiles.filter((f) => f.usesEsm).length;
     const cjsRequires = jsFiles.filter((f) => f.usesCjs).length;
     if (mjsCount > 0 || esmImports > cjsRequires) {
@@ -244,8 +241,8 @@ function detectConventions(root, files) {
   return [...new Set(conventions)];
 }
 
-function walkCodeFiles(rootDir, currentDir = rootDir, results = []) {
-  let entries = [];
+function walkCodeFiles(rootDir: string, currentDir = rootDir, results: CodeFileEntry[] = []): CodeFileEntry[] {
+  let entries: fs.Dirent[] = [];
   try {
     entries = fs.readdirSync(currentDir, { withFileTypes: true });
   } catch {
@@ -269,7 +266,7 @@ function walkCodeFiles(rootDir, currentDir = rootDir, results = []) {
     const language = isDockerfile ? "dockerfile" : CODE_EXTENSIONS.get(ext);
     if (!language) continue;
 
-    let stat;
+    let stat: fs.Stats;
     try {
       stat = fs.statSync(fullPath);
     } catch {
@@ -308,7 +305,7 @@ function walkCodeFiles(rootDir, currentDir = rootDir, results = []) {
       doc,
       symbols,
       imports,
-      usesEsm: /\bimport\s+.*\bfrom\b|\bexport\s+(?:default|const|function|class|async)\b/.test(content),
+      usesEsm: /\bimport\s+.*\bfrom\b|\bexport\s+(?:default|const|function|class|async|interface|type)\b/.test(content),
       usesCjs: /\brequire\s*\(|module\.exports\b/.test(content)
     });
   }
@@ -316,7 +313,11 @@ function walkCodeFiles(rootDir, currentDir = rootDir, results = []) {
   return results;
 }
 
-export function getCodebaseContextPaths(targetDir) {
+export function getCodebaseContextPaths(targetDir: string): {
+  ctxDir: string;
+  indexFile: string;
+  summaryFile: string;
+} {
   const ctxDir = path.join(path.resolve(targetDir), ".agentic", "context");
   return {
     ctxDir,
@@ -325,7 +326,7 @@ export function getCodebaseContextPaths(targetDir) {
   };
 }
 
-export function buildCodebaseSummaryMarkdown(index) {
+export function buildCodebaseSummaryMarkdown(index: CodebaseIndex): string {
   const lines = [
     `# Codebase Summary — ${index.projectName}`,
     "",
@@ -335,10 +336,12 @@ export function buildCodebaseSummaryMarkdown(index) {
     `- **Total Code & Config Files Inspected**: ${index.totals.fileCount}`,
     `- **Total Lines of Code**: ${index.totals.totalLines.toLocaleString("en-US")}`,
     `- **Test Files**: ${index.totals.testFileCount}`,
-    `- **Languages**: ${Object.entries(index.byLanguage)
-      .sort((a, b) => b[1] - a[1])
-      .map(([lang, count]) => `${lang} (${count})`)
-      .join(", ") || "none detected"}`,
+    `- **Languages**: ${
+      Object.entries(index.byLanguage)
+        .sort((a, b) => b[1] - a[1])
+        .map(([lang, count]) => `${lang} (${count})`)
+        .join(", ") || "none detected"
+    }`,
     ""
   ];
 
@@ -367,11 +370,11 @@ export function buildCodebaseSummaryMarkdown(index) {
   if (index.files.length === 0) {
     lines.push("_No code files found._");
   } else {
-    const grouped = new Map();
+    const grouped = new Map<string, CodeFileEntry[]>();
     for (const f of index.files) {
       const dir = f.directory || ".";
       if (!grouped.has(dir)) grouped.set(dir, []);
-      grouped.get(dir).push(f);
+      grouped.get(dir)!.push(f);
     }
 
     for (const [dir, dirFiles] of [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -390,7 +393,7 @@ export function buildCodebaseSummaryMarkdown(index) {
   return lines.join("\n").trimEnd() + "\n";
 }
 
-export function buildCompactArchitectureDigest(index, maxChars = 1600) {
+export function buildCompactArchitectureDigest(index: CodebaseIndex | null, maxChars = 1600): string {
   if (!index || !index.totals || index.totals.fileCount === 0) {
     return "";
   }
@@ -426,13 +429,19 @@ export function buildCompactArchitectureDigest(index, maxChars = 1600) {
   return lines.join("\n");
 }
 
-export function analyzeCodebase(targetDir, options = {}) {
+export interface AnalyzeCodebaseResult extends CodebaseIndex {
+  summaryFile: string;
+  indexFile: string;
+  summaryMarkdown: string;
+}
+
+export function analyzeCodebase(targetDir: string, options: { dryRun?: boolean } = {}): AnalyzeCodebaseResult {
   const root = path.resolve(targetDir);
   const dryRun = Boolean(options.dryRun);
   const files = walkCodeFiles(root).sort((a, b) => a.path.localeCompare(b.path));
 
-  const byLanguage = {};
-  const byDirectory = {};
+  const byLanguage: Record<string, number> = {};
+  const byDirectory = new Map<string, { fileCount: number; lines: number; languages: Set<string> }>();
   let totalLines = 0;
   let testFileCount = 0;
 
@@ -442,16 +451,17 @@ export function analyzeCodebase(targetDir, options = {}) {
     if (f.isTest) testFileCount += 1;
 
     const dir = f.directory || ".";
-    if (!byDirectory[dir]) {
-      byDirectory[dir] = { fileCount: 0, lines: 0, languages: new Set() };
+    if (!byDirectory.has(dir)) {
+      byDirectory.set(dir, { fileCount: 0, lines: 0, languages: new Set<string>() });
     }
-    byDirectory[dir].fileCount += 1;
-    byDirectory[dir].lines += f.lines || 0;
-    byDirectory[dir].languages.add(f.language);
+    const bucket = byDirectory.get(dir)!;
+    bucket.fileCount += 1;
+    bucket.lines += f.lines || 0;
+    bucket.languages.add(f.language);
   }
 
-  const normalizedDirs = {};
-  for (const [dir, info] of Object.entries(byDirectory)) {
+  const normalizedDirs: Record<string, DirectorySummary> = {};
+  for (const [dir, info] of byDirectory.entries()) {
     normalizedDirs[dir] = {
       fileCount: info.fileCount,
       lines: info.lines,
@@ -459,7 +469,7 @@ export function analyzeCodebase(targetDir, options = {}) {
     };
   }
 
-  const index = {
+  const index: CodebaseIndex = {
     version: "1.0.0",
     projectName: path.basename(root),
     root,
